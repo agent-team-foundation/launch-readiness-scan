@@ -1,6 +1,7 @@
 # Production Scanner Skill — design doc
 
-Status: DRAFT (for review)
+Status: SHIPPED — built + dual-reviewed (Codex + Claude). SKILL.md is the runtime authority; where
+this doc and SKILL.md differ on a detail, SKILL.md wins. Review trail: docs/REVIEWS.md.
 Date: 2026-06-26
 Author: keyitan + Claude
 Supersedes the monolithic `.claude/skills/production-scan/SKILL.md` (8 fixed weighted dimensions).

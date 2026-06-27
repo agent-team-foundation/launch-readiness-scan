@@ -29,6 +29,25 @@ Built as a lead-gen / value surface for [first-tree.ai](https://first-tree.ai).
 The scanner takes the **highest** tier any answer implies, and if the code is riskier than your
 answers claimed, detected reality wins and upgrades the tier.
 
+## Quickstart
+
+It's a [Claude Code](https://claude.com/claude-code) skill — install it, then ask in plain English.
+
+```bash
+# user-level install (available in every project)
+git clone https://github.com/agent-team-foundation/launch-readiness-scan.git
+mkdir -p ~/.claude/skills
+ln -s "$PWD/launch-readiness-scan/.claude/skills/production-scan" ~/.claude/skills/production-scan
+```
+
+Then, from inside the repo you want to check, open Claude Code and say:
+
+> *"Is my project production ready? Scan it before I launch."*
+
+The skill asks 2–3 short calibration questions, runs the applicable audits, prints the report, and
+writes it to `.production-scan/` in the scanned repo. Full walkthrough and the other install options
+(per-project, plugin) are in **[`docs/ONBOARDING.md`](docs/ONBOARDING.md)**.
+
 ## Layout
 
 ```
@@ -38,23 +57,33 @@ answers claimed, detected reality wins and upgrades the tier.
     _TEMPLATE.md      # the 5-section contract every vertical module follows
     tiers.md          # the 3 tiers + selection rule
     secrets.md        # per-vertical audit rules (applies-when · look-for · severity · examples · fix)
-    auth.md
+    auth.md           # also owns datastore authorization rules (RLS / Firestore / Storage)
     input-data-safety.md
     error-handling.md
     tests.md
     observability.md
-    deploy-config.md
+    deploy-config.md  # owns CORS / debug-mode / source-maps / security headers
     performance.md
 docs/
+  ONBOARDING.md       # install + first-run walkthrough + reading the report
   DESIGN.md           # full design doc (rationale, decisions, adversarial-review fixes)
+  REVIEWS.md          # the dual-review trail (Codex + Claude), how the skill was hardened
+  verticals/          # per-vertical design docs
 ```
 
-## Design
+Each fact has exactly **one** owning module (no double-counting) — see the ownership matrix in
+[`SKILL.md`](.claude/skills/production-scan/SKILL.md) Step 4.
 
-See [`docs/DESIGN.md`](docs/DESIGN.md) for the full rationale: why single-agent + reference
-modules (not multi-agent fan-out), the calibration→tier mapping, the findings→verdict decision
-function, the statically-provable vs. inferred honesty rule, and the report-artifact format.
+## Design & review
+
+- [`docs/DESIGN.md`](docs/DESIGN.md) — why single-agent + reference modules (not multi-agent
+  fan-out), the calibration→tier mapping, the findings→verdict decision function, the
+  statically-provable vs. inferred honesty rule, and the report-artifact format.
+- [`docs/REVIEWS.md`](docs/REVIEWS.md) — every vertical was researched (vs OSS prior art),
+  designed, and **dual-reviewed by Codex + Claude**; the orchestrator was hardened over 10
+  adversarial Codex rounds (final verdict: ship).
 
 ## Status
 
-Scaffold + design doc landed. Skill modules: in progress.
+**Shipped.** All 8 vertical modules + the meta orchestrator are built and dual-reviewed; Codex's
+final pass returned *no remaining issues*. See [`docs/REVIEWS.md`](docs/REVIEWS.md).
