@@ -1,0 +1,318 @@
+---
+name: production-scan
+description: >-
+  Deep production-readiness audit for a vibe-coded project — calibrates to the
+  user's stage, detects which risk areas actually apply, audits them against
+  reference modules, and produces a scored launch verdict with evidence and a
+  fix plan. Trigger when the user asks "is my project production ready", "scan
+  my repo before launch", "is my vibe-coded app safe to launch / safe to ship",
+  "production / launch readiness check", "is my app secure enough to go live",
+  "re-scan / re-run the production scan", "fix my launch-readiness findings", or
+  arrives from the production-scan landing page (after connect-computer) to run
+  the deep scan.
+---
+
+# Production scan — meta orchestrator
+
+You run the production-readiness audit end-to-end: calibrate by asking the user,
+detect what the project actually is, audit only the verticals that apply against
+their reference modules, judge a deterministic verdict, and write the report as a
+durable artifact. This file owns the **flow, the evidence schema, the judge
+function, and the artifact contract**. Every vertical's detail lives in
+`references/<vertical>.md` — read the module before running its checks; do not
+restate or second-guess its rules here.
+
+## Operating rules (non-negotiable)
+
+- **Evidence or it doesn't count.** Every finding cites a real `file:line` (or the
+  module's absence-citation form). Never invent a finding, a line, or a file. If a
+  vertical can't be assessed, mark it `n/a` with the reason — don't guess.
+- **Honesty: only statically-provable findings can be fatal.** A finding may be
+  `fatal` (and hard-cap the verdict) ONLY if it is confirmable from the static read
+  (`confidence: confirmed`). Anything needing runtime, a dashboard, or off-repo
+  config is `needs-check`, reported as "likely / couldn't verify — check X", and
+  **capped at `serious`** — never a silent hard-cap.
+- **Bounded evidence only.** Never put a raw secret value, password, full file
+  contents, or row data in evidence or the report. Truncate secrets to prefix + `…`;
+  cite connection strings as scheme + host only.
+- **The verdict means "safe to launch at YOUR stated level", not "nice code."**
+- **Same repo + same tier ⇒ same verdict.** Run every mechanical step
+  deterministically; the judge function is a table, not a vibe.
+- **Do not fix here.** The scan reports and offers the fix; fixing is a separate,
+  user-initiated step (see "Next step").
+
+## Step 1 — Calibrate (ask the user)
+
+Five questions, asked via **AskUserQuestion, 2-3 at a time, each one short**
+(context goes in chat prose, not the modal). Answers produce two things: an
+**audit tier** (Step 3) and a **communication level** (Step 8). The answers are
+also captured into the report as profile data.
+
+**Batch 1 (sets the provisional tier floor):**
+1. **Expected user scale** — under ~10 (demo) / hundreds (beta) / thousands–millions (public).
+2. **Handles real user data?** — none / emails+passwords / payments / PII.
+3. **Launch stage + urgency** — still building / preparing to launch / already live.
+
+**Batch 2 (Q4 can upgrade; Q5 is voice only):**
+4. **Project type / makes money?** — personal / side-project / startup; charging?
+5. **Your engineering level** — non-technical vibe-coder / writes some code / senior engineer.
+
+**Deterministic tier mapping (so two identical answer sets always pick the same tier).** Evaluate
+top-to-bottom; the **first** matching rule sets the floor, then apply upgrades:
+1. Q2 = **payments** → **Scale** (handling money is Scale regardless of user count).
+2. Q1 = **thousands+** → **Scale**.
+3. Q1 = **hundreds**, OR Q2 ∈ {emails+passwords, PII} → **Launch-ready**.
+4. Q1 = **<10** AND Q2 = **none** → **Hobby/Demo**.
+5. **Fallthrough default (no rule above matched) → Launch-ready** (the safe default; never leave a
+   combination unmapped).
+- **Q3/Q4 upgrades (raise only, never lower):** charging money (Q4) → **Scale**;
+  already-live-at-size (Q3) → **Scale**; "preparing to launch" (Q3) → at least Launch-ready.
+- **Q5 never affects the tier** — it sets only the communication level (Step 8).
+- **Detection can upgrade further** (Step 3 conflict rule) but never downgrade.
+
+**Minimum-viable calibration:** Q1+Q2 alone yield a valid provisional tier — if the user
+answers Batch 1 and stops, run at that tier rather than blocking (Q3/Q4 could only have
+raised it, so report the floor and note it may be conservative low). For any skipped
+answer, infer a conservative default from the code and say so. If a re-scan finds a prior
+`latest.json`, offer "same calibration as last time?" from its `calibration` block.
+
+## Step 2 — Locate the repo & detect applicable verticals
+
+1. **Locate the repo** to scan (the connected/working directory).
+2. **Detect which verticals apply.** Each module opens with an "Applies when" gate;
+   honor it. **Detection precedence:** a dependency/signal counts only if it is
+   **imported AND used** in non-dead code (referenced outside the import line, not
+   merely present in a manifest). **When ambiguous** (import present, usage unclear)
+   the vertical **applies** and its findings are marked `needs-check` — bias toward
+   auditing, never toward silently skipping a real risk.
+3. A vertical that doesn't apply is recorded `status: n/a` with the module's exact
+   N/A wording, so the report shows what was skipped and why.
+
+The eight verticals (read `references/<key>.md` for each that applies):
+
+| key | Applies (summary — defer to the module) |
+| --- | --- |
+| `secrets` | **Always.** Every repo can leak a credential. |
+| `auth` | A backend / DB client / route handlers / user accounts exist. |
+| `input-data-safety` | An untrusted source reaches a dangerous sink. |
+| `error-handling` | Broadly — executable app code; server/React sub-detectors gate on entrypoints. |
+| `tests` | Broadly — app source with real logic (≈always). |
+| `observability` | A server-capable deployable exists (can reach `serious` only at Scale; advisory at Launch-ready — still gates at `minor` → at most Almost there; N/A at Hobby). |
+| `deploy-config` | Any deploy or run surface exists. |
+| `performance` | **Scale tier only**, AND a DB / data layer is imported and used. |
+
+## Step 3 — Select the tier (defer to `references/tiers.md`)
+
+Map the calibration answers to one of three tiers — **Hobby/Demo**,
+**Launch-ready** (the default), **Scale/Commercial** — per `tiers.md`. Rules:
+- **Highest tier any answer implies wins** (handling payment data OR charging money → **Scale**,
+  even at "10 users"; hundreds of users or other real user data → Launch-ready).
+- **Detection upgrades the tier (the conflict rule).** If detected reality is harder
+  than the user's answer — e.g. they said "no user data" but the code has a `users`
+  table with a `password` column, or a Stripe key — **bump to at least Launch-ready
+  and say so** (`tier_source: "upgraded-by-detection"`). Never audit below what the
+  code clearly does. Upgrade only on **real (non-dead) usage**.
+- The tier sets **how hard each finding is judged** via each module's per-tier
+  severity table — it is not merely which sections appear.
+- State the chosen tier in the report so the bar is explicit.
+
+## Step 4 — Run each applicable vertical
+
+For every applicable vertical: **read `references/<key>.md`, then run its checks
+mechanically** (its regexes / globs / decode steps), and classify each finding by
+its per-tier severity table at the chosen tier. Collect findings; do not judge yet.
+
+- **One shared read.** A single pass over the repo source serves all verticals
+  (single-agent, no fan-out).
+- **Secrets git-history is a SEPARATE pass.** The history scan (`secrets.md` Stage 6:
+  `git log -p --all --full-history`, redacted) is NOT part of the shared working-tree
+  read — run it as its own explicit step. (It's why history exposure can be
+  `confirmed`.)
+- Apply each module's reachability/exclusion rules (tests, fixtures, examples, `dist/`,
+  vendored, lockfiles) exactly as written; a hit only in excluded scope is dropped or
+  `needs-check`, never provable-fatal.
+
+### Cross-module ownership matrix (no double-counting)
+
+Several facts are detectable by more than one module. Each fact has exactly **one canonical
+owner** that emits the verdict-contributing finding. Any other module that detects the same
+fact **cross-references the owner's finding `id` and does NOT emit its own** — so the summary
+counts and the verdict never double-count one fact.
+
+| Fact | Canonical owner | Severity authority |
+| --- | --- | --- |
+| Secret / credential material — keys, tokens, conn strings, private keys, **incl. an exposed `service_role`/admin key reaching the client** (a public/anon key *value* is public-by-design, not a finding) | `secrets` | secrets table |
+| Datastore authorization rules — RLS / Firestore / Storage / Realtime rules, GRANTs, SECURITY DEFINER; the "rows are world-open" verdict | `auth` (sections A/D) | auth table |
+| Endpoint / route / object-level authorization (unauth routes, IDOR, role/mass-assignment) | `auth` | auth table |
+| CORS (`Access-Control-Allow-Origin`, credentialed `*`) | `deploy-config` | deploy-config table |
+| Debug mode / verbose / production source maps in prod | `deploy-config` | deploy-config table |
+| Security headers (CSP, HSTS, etc.) | `deploy-config` | deploy-config table |
+| Sensitive data written to logs (PII / secrets in plaintext logs) | `input-data-safety` | input-data-safety table |
+| Error tracking / Sentry / health / readiness endpoint | `observability` | observability table |
+| Error-handling depth (unhandled async, swallow-and-continue, error boundary) | `error-handling` | error-handling table |
+
+Rule of thumb: a non-owner module may *mention* the fact in prose for context, but must not
+add a row to `findings[]` for it. When in doubt, the owner emits; the other defers.
+
+Every finding, in the JSON artifact AND the Markdown, uses the identical shape:
+
+```
+evidence:   "<path>:<line> — <one-line description>"
+confidence: confirmed | needs-check
+```
+
+- `confirmed` — the fact is fully visible in the static read (source → sink → no
+  sanitizer, a live-prefixed key in a tracked file, RLS off in the final migration
+  state, a reachable debug-True entrypoint, etc.). Eligible for `fatal`.
+- `needs-check` — a sub-fact lives off-repo (RLS in the dashboard, middleware wiring,
+  live row counts, env set in prod). Reported as "likely / couldn't verify — check
+  X"; **capped at `serious`.**
+- **Exactly one `confidence` per finding.** A finding object carries a single confidence
+  enum. If a finding has a `confirmed` core plus an unverifiable rider (e.g. "key is
+  exposed" = confirmed, "and currently valid" = unverifiable), set `confidence` to the
+  **verdict-relevant claim** and keep the rider inside the evidence text
+  (`"…; live validity unverified"`). Never write "confirmed; runtime needs-check" as the
+  confidence. If the confirmed and unverifiable parts are *independently* actionable,
+  split them into two findings.
+- **Absence / out-of-repo findings** (no tests, no health route, RLS not in repo) have no
+  offending line — use a deterministic sentinel, never a pathless free-text string:
+  - absent in-repo signal: `"<manifest-or-anchor>:0 — <what was absent> (searched: <scope>)"`
+  - fact verifiable only off-repo: `"repo:0 — out-of-repo verification required: <what to check>"`
+  One sentinel per deployable/anchor so re-runs are deterministic.
+- **Deterministic `id` and canonical `rule`.** Re-scan diffing depends on stable ids:
+  `id = "<vertical-key>-<module-check-id>-<normalized-anchor>"` where the anchor is the
+  evidence path:line with non-alphanumerics → `_` (e.g. `secrets-stage1-src_db_ts_12`,
+  `tests-noci-repo_0`). The `rule` field is the exact canonical one-liner from the
+  module's §5 for that finding type — same finding type ⇒ byte-identical `rule` and a
+  stable `id` across runs.
+
+## Step 6 — Judge (the deterministic verdict function)
+
+Each finding is `fatal | serious | minor` (per its module's table). Map findings →
+verdict by this table, **not by discretion**:
+
+| Condition (in scope at the chosen tier) | Verdict |
+| --- | --- |
+| any **fatal** | **Do not launch** |
+| else any **serious** | at most **Not yet** |
+| else only **minors** | **Almost there** |
+| else (none in scope) | **Ready to launch** |
+
+- **Every emitted finding gates by its severity — `confirmed` and `needs-check` alike.**
+  A `needs-check` serious floors the verdict at Not yet (correct for "I couldn't verify
+  your data is protected"); a `needs-check` minor keeps you off a perfect Ready. There is
+  **no "needs-check doesn't count" path** — that would contradict this table.
+- **The ONLY confirmed-vs-needs-check distinction is the fatal cap:** a finding may be
+  `fatal` (→ Do not launch) **only if `confidence: confirmed`** (honesty rule).
+  `needs-check` is capped at `serious` — it can floor at Not yet but never hard-cap to
+  Do-not-launch.
+- "At most" is a ceiling: good work elsewhere cannot lift a band above it.
+- **Determinism holds because the static scan is deterministic:** the same repo at the
+  same tier produces the same finding set (confirmed *and* needs-check — a regex either
+  matches or it doesn't), so the verdict is reproducible. Determinism comes from the scan
+  being mechanical, NOT from excluding needs-check findings.
+- Verdicts run on **in-scope** findings: tier-skipped verticals (e.g. performance at
+  Hobby) contribute nothing.
+
+## Step 7 — Report shape & artifact output
+
+One scan produces **two renderings of one finding set**. The **JSON is the single
+source of truth**; the Markdown and the frontend card render from it — never
+re-derived independently.
+
+Write all three to the scanned repo under **`.production-scan/`** (timestamped so
+re-scans don't clobber):
+1. `.production-scan/<ISO-date>-scan-report.json` — the contract (schema below).
+2. `.production-scan/<ISO-date>-scan-report.md` — the human copy, rendered from the
+   JSON, following the report shape, phrased at `comm_level`. Also print this inline
+   as the turn output.
+3. `.production-scan/latest.json` — a copy of the newest JSON (for the fix flow,
+   re-scan diff, and "same calibration as last time?").
+
+**`.production-scan/` must be gitignored by default** (add it to `.gitignore`); it
+carries bounded evidence only — **never raw secret values or full file contents**.
+The user opts in to committing a report. Keeping timestamped JSON lets a later scan
+diff against the previous one ("fixed 2, 1 new since <date>"). The fix flow and
+re-scan read **only the JSON** — Markdown is a human-only leaf.
+
+### `scan-report.json` schema (the contract)
+
+```jsonc
+{
+  "version": "1",
+  "scanned_at": "<ISO-8601, stamped by the skill>",
+  "repo": "<slug>",
+  "tier": "Launch-ready",                                   // tier judged against
+  "tier_source": "calibration | upgraded-by-detection",
+  "verdict": "Ready to launch | Almost there | Not yet | Do not launch",
+  "verdict_reason": "<one line, e.g. '1 serious finding in auth'>",
+  "calibration": { "scale": "...", "data": "...", "stage": "...",
+                   "type": "...", "eng_level": "..." },     // captured answers
+  "comm_level": "non-technical | writes-some-code | senior",
+  "verticals": [
+    { "key": "secrets", "status": "pass | fail | n/a", "n_a_reason": null,
+      "findings": [
+        { "id": "secrets-1", "severity": "fatal",          // fatal|serious|minor
+          "confidence": "confirmed",                        // confirmed|needs-check
+          "evidence": "src/db.ts:12 — Supabase service key hardcoded (sb_secret_…)",
+          "rule": "Never ship a service key in tracked source",
+          "fix": "Move it to an env var and rotate the key" } ] }
+  ],
+  "summary": { "fatal": 1, "serious": 1, "minor": 3, "n_a": 2 }
+}
+```
+
+**The schema is closed.** A `findings[]` object has exactly these six fields
+(`id / severity / confidence / evidence / rule / fix`) and a vertical has exactly
+(`key / status / n_a_reason / findings`). **No module may add a field** — no
+`status: Unknown` on a finding, no separate "explanation" field. Everything a module
+wants to convey goes into `evidence` / `fix` / `rule`. Downstream (Markdown + frontend
+card) reads these fields directly with no second classification pass.
+
+**`status` is mechanical, not judged:**
+- `n/a` — the vertical's applies-when gate was not met (`n_a_reason` set to the module's
+  N/A wording).
+- `fail` — the vertical applied and produced **≥1 finding** of any severity.
+- `pass` — the vertical applied and produced **zero** findings.
+
+The frontend card is rendered by the existing landing-page UI from this JSON
+(`verdict`+`tier` → the headline band; `summary` → the dimension cards; `findings` →
+the must-fix rows) — the skill emits JSON, it does NOT generate HTML.
+
+### `scan-report.md` shape (rendered from the JSON, in order)
+
+1. **Verdict + tier** — e.g. "Not yet — judged at Launch-ready level" (bar explicit).
+2. **If hard-capped:** one line stating the cap and why (which fatal/serious; if the
+   run is `needs-check`-dominated on core authz, lead with the unverifiable surface —
+   "I could not confirm your data is protected; verify this first" — never a
+   reassuring "go check a dashboard").
+3. **Must-fix before launch:** the fatal/serious items, each with evidence + a
+   one-line fix, at `comm_level`.
+4. **By vertical:** each applicable vertical with its status + top finding + evidence;
+   skipped verticals shown as `N/A — <why>`.
+5. **Next step:** offer the fix (see below) — do not auto-apply.
+
+## Step 8 — Communication level (from Q5)
+
+The findings are identical; only the wording adapts, set once from Q5 and applied to
+the whole report and any follow-up:
+- **Senior engineer:** terse, technical — `file:line`, the vuln class, the exact fix,
+  may reference config keys / CWEs.
+- **Writes some code:** technical but explained — name the issue, show the fix, light
+  on jargon.
+- **Non-technical vibe-coder:** plain language — "right now anyone on the internet can
+  read every row in your database" + "here's the one thing to fix it." No unexplained
+  acronyms.
+
+Each module's §5 already supplies both registers; pick by `comm_level`.
+
+## Next step — the product fix flow (user-initiated)
+
+After presenting the report, offer to fix the findings. **Fixing is a separate,
+user-initiated action** — never auto-applied by the scan. The fix flow reads
+`latest.json` (the contract), not the Markdown. A re-scan after fixing diffs against
+the previous JSON to show progress.
+
+<!-- Review history (which reviewers ran, what they found, how it was resolved) lives in
+docs/REVIEWS.md — out of the runtime skill so it can't bias an executor. -->
+

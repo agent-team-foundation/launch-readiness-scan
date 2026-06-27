@@ -8,18 +8,30 @@ equivalents), **operational logging** (a leveled logger vs raw `console.log`/`pr
 all), **health-check endpoints** (shallow liveness vs dependency-aware readiness), and
 **APM / tracing** (OpenTelemetry / vendor agents — most advisory).
 
-**Tier scope (set by tiers.md).** Observability gates only at **Scale / Commercial**. At
-**Launch-ready** it is **advisory** — findings surface but never gate the verdict (emit them as
-`minor` + the banner `"Observability is advisory at Launch-ready — recommendations, not blockers."`).
-At **Hobby/Demo** the whole vertical is **N-A**. **No observability finding is ever `fatal`.**
+**Tier scope (set by tiers.md).** Observability findings **gate the verdict at every applicable
+tier** (Launch-ready and Scale) — there is no tier where a finding is emitted yet ignored. What
+changes by tier is the **severity cap**: at **Launch-ready** every finding is **capped at `minor`**
+(so it can cost a *perfect* "Ready to launch" → Almost there, but never floors at "Not yet"/"Do not
+launch"); at **Scale** a finding can reach **`serious`** (→ Not yet). At **Hobby/Demo** the whole
+vertical is **N-A** (nothing emitted). Emit Launch-ready findings as `minor` + the banner
+`"Observability is advisory at Launch-ready — capped at minor: costs a perfect Ready (→ Almost there), never floors at Not yet."` Advisory =
+severity-capped, NOT verdict-invisible. **No
+observability finding is ever `fatal`.**
 
 **Supported languages:** JS/TS and Python have mechanical detectors. For others, emit
 `Observability deep checks: limited — only JS/TS and Python have mechanical detectors; <lang> not analyzed.`
 
-**Ownership (do NOT emit here):** swallowed/empty catches → `error-handling` §E; sensitive data in
-logs/trackers (passwords, tokens, `Authorization`, request bodies, PII) → `error-handling`
-error-path logging + `input-data-safety`; a real provider **credential** (a secret token, not a
-public DSN) → `secrets`. Cross-reference these; never re-emit them.
+**Ownership (this module is the canonical owner of):** error tracking / Sentry / error-reporting
+integrations, operational logging presence, **health / readiness / liveness endpoints**, and
+APM/tracing wiring — per the SKILL.md ownership matrix ("Error tracking / Sentry / health /
+readiness endpoint → `observability`"). Other modules that notice these facts cross-reference an
+`id` emitted here and do NOT add their own `findings[]` row.
+
+**Ownership (do NOT emit here — cross-reference the owner instead):** swallowed/empty catches →
+`error-handling` §E; sensitive data in logs/trackers (passwords, tokens, `Authorization`, request
+bodies, PII) → `input-data-safety` (the single canonical owner); a real provider
+**credential** (a secret token, not a public DSN) → `secrets`. Cross-reference these; never
+re-emit them.
 
 ---
 
@@ -73,7 +85,7 @@ config — capped at `serious`, never a silent hard-cap). **Nothing here is `fat
 | A4 | **Init present but disabled/inert** — `enabled:false`, empty/missing DSN, `tracesSampleRate:0` w/ no error capture, `defaultIntegrations:false`, dev-only guard | needs-check | inspect the init **config object**; report "initialized but appears disabled/dev-only — confirm it runs in prod" |
 | A5 | **Capture not wired to the framework** — init present but the error handler/instrumentation is missing | provable (known fw) / needs-check | Express/Fastify/Connect: `Sentry.setupExpressErrorHandler(app)` / `Sentry.Handlers.errorHandler()` mounted after routes. Next.js: `instrumentation.ts` + `onRequestError`. Absent → "SDK initialized but error handler not wired; uncaught errors may not be reported" |
 | A6 | **Full-stack: only one side instrumented** | needs-check | detect server init by import+init in `instrumentation.ts` / `hooks.server.ts` (SvelteKit) **and** the legacy `sentry.server.config.*` filename. SDK v8+ moved server init to `instrumentation.ts` and deprecated `sentry.server.config.js` → legacy-filename-only false-positives, so `needs-check` |
-| A7 | **DSN/env set in prod; alerts configured** | needs-check | NOT in repo → `verify this yourself: provider → Settings → Alerts; deploy env vars`. Unknown |
+| A7 | **DSN/env set in prod; alerts configured** | needs-check | NOT in repo → emit the out-of-repo sentinel `repo:0 — out-of-repo verification required: provider → Settings → Alerts has ≥1 rule; DSN env var set in deploy env`. Convey "couldn't verify" via `confidence: needs-check` + this evidence text |
 
 **Provider signatures (extensible, keep an unknown-provider path).** Server-capable JS/TS:
 `@sentry/node`, `@sentry/nextjs`, `@sentry/bun`, `@sentry/aws-serverless`, `bugsnag`/`@bugsnag/js`,
@@ -142,29 +154,32 @@ Serverless/platform-managed → platform-owned N/A.
 | --- | --- | --- | --- |
 | D1 | **No repo-managed tracing** — none of `@sentry/tracing`/Sentry `tracesSampleRate`, `dd-trace`, `@opentelemetry/sdk-node`, `newrelic`, `elastic-apm-node` (Py: `opentelemetry-sdk`, `ddtrace`, `elastic-apm`, `newrelic`) | provable (repo) / needs-check (runtime) | direct deps + source import. Absence ≠ no tracing (agents/sidecars/eBPF/env auto-instr/platform are external) → "no repo-managed tracing"; runtime `needs-check` |
 | D2 | **APM dep present, not initialized** | needs-check | no `tracesSampleRate`/`new NodeSDK().start()`/`TracerProvider`/preload flag/env auto-instr/wrapper. Naive regex misses these → `needs-check` |
-| D3 | **APM agent reporting in prod** | needs-check | NOT in repo → `verify this yourself: APM vendor dashboard shows traces`. Unknown |
+| D3 | **APM agent reporting in prod** | needs-check | NOT in repo → emit the out-of-repo sentinel `repo:0 — out-of-repo verification required: APM vendor dashboard shows traces arriving`. `confidence: needs-check` |
 
 ### E. Uptime monitoring
 
 | # | Signal | Tag | Method |
 | --- | --- | --- | --- |
-| E1 | **No external uptime monitor on the health route** | needs-check | NOT in repo (UptimeRobot / Better Stack / Pingdom) → `verify this yourself: an uptime monitor pings your health endpoint`. Unknown. Always advisory, never gating |
+| E1 | **No external uptime monitor on the health route** | needs-check | NOT in repo (UptimeRobot / Better Stack / Pingdom) → emit the out-of-repo sentinel `repo:0 — out-of-repo verification required: an uptime monitor pings your health endpoint`. `confidence: needs-check` |
 
 ---
 
 ## 3. Per-tier severity table
 
-Cells = `fatal | serious | minor | N-A`. **No row is ever `fatal`.** Observability gates only at
-**Scale**; **Launch-ready is advisory** (every cell `minor` or `N-A`, non-gating, bannered);
-**Hobby is whole-vertical N-A**. `needs-check` rows are capped at `serious` and marked †.
+Cells = `fatal | serious | minor | N-A`. **No row is ever `fatal`.** Findings **gate at every
+applicable tier**; the tier sets the **severity cap** — `minor` at Launch-ready (advisory: still
+gates → at most Almost there, never Not yet), up to `serious` at Scale, and the whole vertical is
+`N-A` at Hobby. By the SKILL.md verdict function an advisory `minor` can cost a *perfect* "Ready to
+launch" (→ Almost there) but can **never** floor at "Not yet" / "Do not launch". Advisory = severity-capped, NOT
+verdict-invisible. **Hobby is whole-vertical N-A**. `needs-check` rows are capped at `serious` and marked †.
 
 | Finding | Hobby / Demo | Launch-ready (advisory) | Scale / Commercial | Confidence |
 | --- | --- | --- | --- | --- |
-| No error-tracking integration for a service (A1) | N-A | minor | **serious** | confirmed (repo); runtime needs-check |
+| No error-tracking integration for a service (A1) | N-A | minor | **serious** | confirmed (verdict claim = "no repo-managed tracker"; runtime-coverage rider goes in evidence text) |
 | SDK present but never initialized — dead dep (A2) † | N-A | minor | serious | needs-check |
 | DSN hardcoded as string literal — public-by-design (A3) | N-A | minor | minor | confirmed |
 | Init present but disabled / dev-only / inert (A4) † | N-A | minor | serious | needs-check |
-| Capture not wired to framework error handler (A5) | N-A | minor | serious | confirmed (known fw) / needs-check |
+| Capture not wired to framework error handler (A5) | N-A | minor | serious | confirmed when the framework is known; needs-check otherwise (one enum per finding) |
 | Full-stack: only one side instrumented (A6) † | N-A | minor | serious | needs-check |
 | No operational logging at all on a server (B0) | N-A | minor | **serious** | confirmed |
 | Server logs only via raw console.*/print (B1) † | N-A | minor | minor | needs-check |
@@ -173,17 +188,24 @@ Cells = `fatal | serious | minor | N-A`. **No row is ever `fatal`.** Observabili
 | Shallow liveness only, has deps, no readiness (C2) | N-A | minor | minor | confirmed |
 | Readiness misses a critical dep (C4) † | N-A | minor | minor | needs-check |
 | Readiness ping has no timeout / no failure path (C5) † | N-A | minor | minor | needs-check |
-| No repo-managed APM / tracing (D1) | N-A | minor | minor | confirmed (repo); runtime needs-check |
+| No repo-managed APM / tracing (D1) | N-A | minor | minor | confirmed (verdict claim = "no repo-managed tracing"; runtime rider goes in evidence text) |
 | APM dep present, not initialized (D2) † | N-A | minor | minor | needs-check |
-| Out-of-repo / not-observable (A7 alerts+env, D3, E1 uptime) † | N-A | minor (Unknown) | serious (Unknown) | needs-check |
+| Out-of-repo / not-observable (A7 alerts+env, D3, E1 uptime) † | N-A | minor | serious | needs-check |
 
 Notes:
-- **Launch-ready is advisory** (every cell `minor`, non-gating) per tiers.md ("observability
-  advisory"). The verdict is never gated for a missing Sentry at the default tier.
-- **Unknown / needs-check findings are emitted at their cell severity** (mostly `minor`, up to
-  `serious` at Scale) and handled by the existing verdict function: a `minor` blocks a clean Ready
-  (→ Almost-there), a `serious` floors at Not-yet. There is **no separate "Unknown" verdict input**.
-- **A3 is `minor` at every tier, self-contained** — a Sentry DSN is public by design (it ships in
+- **Launch-ready is advisory** (every cell `minor`) per tiers.md ("observability advisory").
+  Precisely: an observability finding at Launch-ready is **capped at `minor`**, so by the SKILL.md
+  verdict function it can cost a *perfect* "Ready to launch" (→ Almost there) but can **never** floor
+  the verdict at "Not yet" or "Do not launch". "Advisory" = severity-capped, NOT verdict-invisible.
+  A missing Sentry never floors the verdict (never Not yet / Do not launch); as a `minor` it costs
+  a perfect "Ready to launch" (→ Almost there).
+- **`needs-check` findings are emitted at their cell severity** (mostly `minor`, up to `serious` at
+  Scale) and handled by the existing verdict function: a `minor` blocks a clean Ready
+  (→ Almost-there), a `serious` floors at Not-yet. There is **no separate "Unknown" verdict input
+  and no `status` field** — "unknown / unverifiable" is conveyed by `confidence: needs-check` plus
+  the evidence text, never by an extra field on the closed `findings[]` object.
+- **A3 is `minor` at Launch-ready/Scale and `N-A` at Hobby** (the whole vertical is N-A at Hobby),
+  self-contained — a Sentry DSN is public by design (it ships in
   client bundles); same reasoning the secrets module applies to Stripe `pk_` / Supabase anon keys.
   No secrets escalation. A real provider credential → secrets.
 - Swallowed errors are **not** here — owned by `error-handling` §E.
@@ -217,7 +239,7 @@ provable for a known framework. Fix: `Sentry.setupExpressErrorHandler(app)` afte
 ```ts
 Sentry.init({ dsn: "https://abc123@o45.ingest.sentry.io/678" })   // tracked file
 ```
-→ **minor at every tier** — A3. A Sentry DSN is public by design (it's embedded in the browser SDK,
+→ **minor at Launch-ready/Scale, N-A at Hobby** (whole vertical) — A3. A Sentry DSN is public by design (it's embedded in the browser SDK,
 shipped to every visitor); worst case is event spoofing / quota abuse, not data access. Move it to
 `process.env.SENTRY_DSN` for config cleanliness. **Not** escalated to secrets and **not** "rotate
 now" — same as Stripe `pk_` / Supabase anon keys. A real Bugsnag/Rollbar **server token** in source
@@ -237,21 +259,25 @@ call in liveness causes restart cascades when the DB blips. `/readyz` pings crit
 failure path (503), returns a status object. If the service also used a queue and `/readyz` checked
 only the DB → **C4 needs-check**. No dependencies at all → a shallow 200 alone is the pass (N/A).
 
-**Example 5 (honesty anchor) — the dashboard you cannot see (needs-check / Unknown).**
+**Example 5 (honesty anchor) — the dashboard you cannot see (needs-check).**
 Repo: `Sentry.init({ dsn: process.env.SENTRY_DSN })`, handler wired, env-configured. Whether
 `SENTRY_DSN` is set in prod, whether alerts exist, and whether traces arrive are **not in the repo**.
-→ emit a needs-check / Unknown item, not a Pass:
-`verify this yourself: provider → Settings → Alerts ≥1 rule; SENTRY_DSN set in deploy env; an uptime
-monitor pings the health route.` Code-side state is "code-side configured", never "telemetry
-confirmed working".
+→ emit a `confidence: needs-check` finding (not a Pass) with the out-of-repo sentinel as evidence:
+`repo:0 — out-of-repo verification required: provider → Settings → Alerts has ≥1 rule; SENTRY_DSN set
+in deploy env; an uptime monitor pings the health route`. Code-side state is "code-side configured",
+never "telemetry confirmed working". No `status` field — the "couldn't verify" sense lives in
+`confidence: needs-check` + this evidence text.
 
 ---
 
 ## 5. Evidence + fix
 
 Evidence = `"<path>:<line> — <one-line description>"` + `confidence: confirmed | needs-check`.
-`needs-check` items carry status **Unknown** and a `verify this yourself: <where>` pointer instead
-of a `file:line` claim of fact.
+The `findings[]` object is CLOSED (exactly `id / severity / confidence / evidence / rule / fix`):
+there is **no `status` field**. A `needs-check` item conveys "couldn't verify / unverifiable"
+through `confidence: needs-check` plus the evidence text — never an extra field. For a fact that is
+only verifiable off-repo, the evidence is the deterministic out-of-repo sentinel
+`repo:0 — out-of-repo verification required: <what to check>`, never a pathless free-text string.
 
 **Absence-finding citation.** An absence (no SDK, no logger, no health route) has no offending line.
 Cite the **service manifest + searched roots** with no line (or `:0`), e.g.
@@ -260,6 +286,7 @@ Emit **one absence finding per deployable service** so re-runs are deterministic
 `file:line` for something that isn't there.
 
 **Evidence examples (provable):**
+- `services/api/package.json:0 — no error-tracking provider in deps and no init in source (searched services/api/src, excl. tests/examples); runtime sidecar/agent coverage unverifiable` · confirmed (A1) — one confidence enum (`confirmed`), the runtime-coverage rider lives in the evidence text, not a second confidence
 - `services/api/package.json:0 — @sentry/node in deps but no Sentry.init() found (checked aliases/wrappers); searched services/api/src` · needs-check (A2)
 - `src/instrument.ts:8 — Sentry DSN hardcoded as a literal; public by design — move to env for config cleanliness` · confirmed (A3)
 - `src/app.ts:0 — Sentry init present but setupExpressErrorHandler not wired; uncaught route errors won't be reported` · confirmed (A5)
@@ -267,10 +294,10 @@ Emit **one absence finding per deployable service** so re-runs are deterministic
 - `src/server.ts:41 — server uses raw console.log; no leveled logger (pino/winston/stdlib logging) imported` · needs-check (B1)
 - `src/routes/health.ts:3 — /healthz returns static 200; valid liveness, but service has a DB and no readiness route` · confirmed (C2)
 
-**Evidence examples (needs-check / Unknown):**
-- `verify this yourself: Sentry → Settings → Alerts — at least one alert rule exists` · needs-check (A7)
-- `verify this yourself: deploy env (Vercel/Fly/Railway) — SENTRY_DSN is set in prod` · needs-check (A7)
-- `verify this yourself: an uptime monitor (UptimeRobot / Better Stack) pings your health endpoint` · needs-check (E1)
+**Evidence examples (needs-check, out-of-repo sentinel — never pathless free text):**
+- `repo:0 — out-of-repo verification required: Sentry → Settings → Alerts has ≥1 alert rule` · needs-check (A7)
+- `repo:0 — out-of-repo verification required: deploy env (Vercel/Fly/Railway) has SENTRY_DSN set in prod` · needs-check (A7)
+- `repo:0 — out-of-repo verification required: an uptime monitor (UptimeRobot / Better Stack) pings your health endpoint` · needs-check (E1)
 
 Fix wording adapts to comm level (Q5: senior → file:line + exact fix; non-technical → plain).
 
@@ -290,8 +317,10 @@ Fix wording adapts to comm level (Q5: senior → file:line + exact fix; non-tech
 | C5 no timeout | "Your health check could hang if a service is slow — give it a time limit and a clear 'down' answer." | "Add a timeout to each dependency ping and return 503 on failure." |
 | D1 no tracing | "There's no performance tracing — optional now, useful once you have real traffic." | "Add `@opentelemetry/sdk-node` or a vendor APM if you need request tracing (repo-managed; agents/sidecars are also valid runtime sources)." |
 | D2 APM not init | "A tracing tool is installed but not started — turn it on if you want traces." | "Initialize the SDK (`new NodeSDK().start()` / preload flag / env auto-instrumentation)." |
-| A7/D3/E1 Unknown | "I can't see your dashboards from the code — log in and confirm alerts are on, the key is set in production, and something is watching your uptime." | "Verify DSN set in prod env + ≥1 alert rule + an uptime monitor on the health route (out-of-repo)." |
+| A7/D3/E1 out-of-repo | "I can't see your dashboards from the code — log in and confirm alerts are on, the key is set in production, and something is watching your uptime." | "Verify DSN set in prod env + ≥1 alert rule + an uptime monitor on the health route (out-of-repo)." |
 
 **Honesty floor:** no observability finding is `fatal`. `needs-check` rows (A2, A4, A6, B1, B3, C1,
 C4, C5, D2, and all out-of-repo A7/D3/E1) are reported as "likely / couldn't verify — check X" and
 capped at `serious`; they never silently hard-cap the verdict.
+
+---

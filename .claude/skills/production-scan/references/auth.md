@@ -8,10 +8,25 @@ Evidence string is the pinned schema verbatim: `"<path>:<line> — <one-line des
 `confidence: confirmed | needs-check` flag. Output target: `scan-report.json` verticals entry
 `{ "key": "auth", ... }`.
 
-**Scope vs `secrets`:** the secrets vertical owns "is a key exposed at all." This vertical owns the
-*authorization consequence* — chiefly a `service_role`/privileged key reaching the client (RLS
-bypass, CVE-2025-48757 class). When both fire on one key, reference the secrets finding id; do not
-double-count.
+**Scope vs `secrets` (ownership matrix, SKILL.md Step 4):**
+- **This vertical is the canonical owner of datastore AUTHORIZATION RULES** — Supabase/Postgres RLS
+  (section A), Firebase Firestore/Storage/Realtime rules (section D), GRANTs, and SECURITY DEFINER.
+  It has the full rules parser, so it **emits the "datastore rows are world-open" verdict** at the
+  severities in the per-tier table. No suppression — auth is the single emitter for these facts.
+- **`secrets` owns credential MATERIAL** (whether a key/token is exposed in the repo). A public/anon
+  client key *value* is public-by-design — **not** a `secrets` finding on its own. The
+  "public anon key + open rules → world-readable rows" narrative is emitted **here** (auth parses
+  the rules); `secrets` cross-references auth's datastore finding `id` for the key-exposure angle and
+  does **not** re-parse rules. Exactly one module emits the open-data verdict per datastore.
+- **E1 (a `service_role`/privileged/admin key reaching the client) is owned by `secrets`** — it is
+  exposed credential material, already carried in the `secrets` per-tier table. This module DETECTS
+  it (section E) for the RLS-bypass context but emits **no** `findings[]` row; cross-reference the
+  `secrets` finding `id`.
+
+**Canonical owner here:** this vertical IS the canonical owner of endpoint/route/object-level
+authorization (unauth routes, IDOR/BOLA, role/mass-assignment) — sections B, C, F5. Emit those here.
+CORS is owned by `deploy-config`; security headers, debug mode, and prod source maps by
+`deploy-config`; sensitive-data-in-logs by `input-data-safety` — cross-reference, never emit.
 
 ---
 
@@ -63,7 +78,7 @@ the same result.
 
 | # | Pattern | Tag | Search method |
 | --- | --- | --- | --- |
-| A1 | `CREATE TABLE` in `public` whose **final** state has RLS not enabled | `provable` | Per `CREATE TABLE [public.]<t>`, scan all SQL (normalized, sequential) for `<t> … enable row level security`; honor a later `disable`. Final = off → fire. (RLS-off is the intended-state signal; not proof of public reach on its own.) |
+| A1 | `CREATE TABLE` in `public` whose **final** state has RLS not enabled | `provable` | Per `CREATE TABLE [public.]<t>`, scan all SQL (normalized, sequential) for `<t> … enable row level security`; honor a later `disable`. Final = off → fire. RLS-off is a statically-confirmed migration fact, and this vertical OWNS the resulting "rows are world-open" verdict (it parses the rules). If a public/anon key is also present, `secrets` cross-references THIS finding for the key-exposure angle — auth does not defer. |
 | A2 | RLS **enabled**, **zero** `CREATE POLICY` for that table (deny-all) | `provable` | Count `CREATE POLICY … ON <t>` for each RLS-enabled table. Zero → fire as **minor** ("RLS on, no policies — confirm intended access works"). Deny-all is SAFE — never report as exposure. |
 | A3 | `CREATE POLICY` present but RLS **never enabled** (final state) → policy dead, table open | `provable` | Table has `CREATE POLICY … ON <t>` but final RLS state off. Fire. |
 | A4a | Users/accounts/profiles table GRANTed to `anon`/`public`/`authenticated` | `provable` | Resolve the users table from the §1 signal (`password`/`role`/`session` column) — NOT a `users` substring (covers `profiles`/`accounts`/`members`). Match `GRANT … ON <that table> TO (anon\|public\|authenticated)`; compute **final** ACL (a later `REVOKE` cancels). |
@@ -124,15 +139,17 @@ RLS is enabled* — RLS filters server-side. So:
 
 ### D. Firebase rules (over `firestore.rules` / `storage.rules` / `database.rules.json`)
 
-**Read the whole match tree, not one line.** Firestore evaluates allow-if-ANY-matching-rule;
-constant-fold conditions across all blocks. Keep D1 fatal only for a literal always-true allow with
-**no nested overriding match**.
+**Read the whole match tree, not one line — and remember Firestore `allow`s are ADDITIVE.** Access is
+granted if **ANY** matching rule allows it; a nested or more-specific match can only **add** access,
+it can **never restrict** a broader grant. So a constant-true `allow` is open **regardless** of any
+nested match — there is no "nested override" exemption. Constant-fold the condition of each `allow`
+independently; if any reachable `allow` for an op folds to true, that op is open.
 
 | # | Pattern | Tag | Search method |
 | --- | --- | --- | --- |
-| D1 | An `allow` with a constant-true condition on any op, no nested overriding match | `provable` | Grep `allow\s+(read\|write\|create\|update\|delete\|list\|get)[^:]*:\s*if\s+(true\|\(true\)\|1\s*==\s*1)`. Then confirm no more-specific nested match restricts the path. (Verb set broadened — old `(read\|write)` missed `create/update/delete/list/get`.) |
-| D1c | An `allow` whose condition is a **helper fn** (`isOwner()`/`hasRole()`) or under **nested matches** that could override | `needs-check` | "Rule grants broad access at `<path>`; verify nested matches / helper functions actually restrict it." |
-| D2 | Broad `match /{document=**}` paired with a constant-permissive `allow`, no overriding nested match | `provable` | Grep `{document=\*\*}`, evaluate the enclosing allow against the whole tree. |
+| D1 | An `allow` with a constant-true condition on any op | `provable` | Grep `allow\s+(read\|write\|create\|update\|delete\|list\|get)[^:]*:\s*if\s+(true\|\(true\)\|1\s*==\s*1)`. If any matching `allow` folds to true, fire — a nested match does NOT cancel it (allows are additive). (Verb set broadened — old `(read\|write)` missed `create/update/delete/list/get`.) |
+| D1c | An `allow` whose condition is a **helper fn** (`isOwner()`/`hasRole()`) whose body can't be statically resolved to a constant | `needs-check` | "Rule at `<path>` gates on helper fn `<name>()`; verify it actually restricts access (and that no other additive `allow` grants the op more broadly)." |
+| D2 | Broad `match /{document=**}` paired with a constant-permissive `allow` | `provable` | Grep `{document=\*\*}`; if the enclosing `allow` folds to true the whole subtree is open (additive — narrower matches cannot revoke it). |
 | D3 | Realtime DB `".read": true` / `".write": true` | `provable` | Grep `database.rules.json` for `"\.read"\s*:\s*true` / `"\.write"\s*:\s*true`. |
 | D4 | **Client SDK** Firebase used, **no** rules file in repo | `needs-check` | Client SDK (`firebase`/`firebase/firestore`) used, no `*.rules`. "Couldn't verify rules — check Firebase console." **Admin SDK (`firebase-admin`) bypasses rules by design — do NOT flag a missing rules file for an Admin-SDK-only project.** |
 
@@ -146,17 +163,17 @@ match opaque `sb_secret_` keys. Name-prefix grep is secondary. Client-public pre
 
 | # | Pattern | Tag | Search method |
 | --- | --- | --- | --- |
-| E1 | Supabase `service_role` (or any privileged/admin) key exposed to the client | `provable` | Primary: decode JWTs in client-reachable code → `role:"service_role"`; match `sb_secret_`. Secondary: grep the client-public prefixes crossed with `SERVICE`/`SERVICE_ROLE`/`ADMIN`. Cross-reference the `secrets` finding id; don't double-count. |
+| E1 | Supabase `service_role` (or any privileged/admin) key exposed to the client | `provable` | Primary: decode JWTs in client-reachable code → `role:"service_role"`; match `sb_secret_`. Secondary: grep the client-public prefixes crossed with `SERVICE`/`SERVICE_ROLE`/`ADMIN`. **Owned by `secrets` (exposed credential material) — DETECT for context but emit NO `findings[]` row here; cross-reference the `secrets` finding `id`.** |
 
 ### F. JWT / session / app-side authz
 
 | # | Pattern | Tag | Search method |
 | --- | --- | --- | --- |
-| F1 | Weak/default/hardcoded JWT or session secret (distinct from `secrets`, which checks exposure) | `provable` | `jwt.sign(payload, "literal")`; `NEXTAUTH_SECRET`/`SESSION_SECRET`/`JWT_SECRET` unset, short, or dictionary (`secret`/`changeme`). |
+| F1 | **Weak/default/unset** JWT or session secret (the *config weakness*, not the exposure) | `provable` | `NEXTAUTH_SECRET`/`SESSION_SECRET`/`JWT_SECRET` **unset, too short (<32 bytes), or a dictionary/default value** (`secret`/`changeme`/`dev`); or `jwt.sign(payload, "<weak/dictionary literal>")`. **The mere EXPOSURE of a hardcoded secret value (even a strong one) is owned by `secrets`** — for a strong hardcoded literal, cross-reference the `secrets` finding and do not emit F1 (F1 fires only when the secret is *weak/default/unset*). |
 | F2 | Unverified JWT decode or `algorithms:['none']` (signature bypass) | `provable` | `jwt.decode(` in an auth path with no adjacent `jwt.verify`; `algorithms:\s*\[\s*['"]none` / `"alg":"none"`. |
 | F3 | tRPC `publicProcedure` / GraphQL resolver where protected is needed | `needs-check` | Via the B endpoint extractors: a `publicProcedure` (or resolver with no auth context) that mutates or reads user-scoped data. |
-| F4 | CORS `*` with credentialed/authenticated endpoint | `provable` | `origin:\s*['"]\*` / `Access-Control-Allow-Origin.*\*` paired with `credentials:\s*true` or cookie auth. |
-| F5 | Mass-assignment of `role`/`is_admin` (`update({...req.body})` into a table with a privilege column) | `provable` | ORM update/create spreading raw request body into a row with `role`/`is_admin`/`is_superuser`, no field allowlist. Direct privilege escalation. |
+| F4 | ~~CORS `*` with credentialed endpoint~~ — **owned by `deploy-config`** | cross-ref | **Do NOT emit.** CORS (`Access-Control-Allow-Origin`, credentialed `*`) is owned by `deploy-config` (ownership matrix). If you spot `Access-Control-Allow-Origin: *` + `credentials: true`, mention it in prose and reference the `deploy-config` finding `id`; never add an `auth` `findings[]` row for it. |
+| F5 | Mass-assignment of a privilege/tenant field (`update({...req.body})` into a table with a privilege column) | `provable` | ORM update/create spreading raw request body into a row with `role`/`is_admin`/`is_superuser`/`tenant`/`tenant_id`/`org_id`, no field allowlist. Direct privilege escalation or cross-tenant write. (This is the single emitter for privilege/tenant mass-assignment; `input-data-safety` defers these fields here.) |
 | F6 | OAuth `state` not validated (callback CSRF) | `needs-check` | OAuth callback reads the provider response without comparing a stored `state`. |
 
 ## 3. Per-tier severity table
@@ -185,21 +202,24 @@ row is capped at `serious` at all tiers.
 | C1 IDOR slam-dunk: raw SQL/ORM, id→query, no owner filter, no guard | serious | **fatal** | **fatal** | confirmed |
 | C2 Possible IDOR, unresolved or RLS-enabled table | minor | serious | serious | needs-check |
 | C3 IDOR through service/repo helper (interprocedural) | minor | serious | serious | needs-check |
-| D1/D3 Firestore/Realtime constant-true / public rule (no override) | serious | **fatal** | **fatal** | confirmed |
-| D1c Broad allow via helper fn / nested matches | minor | serious | serious | needs-check |
-| D2 Recursive `{document=**}` over-broad allow (no override) | serious | **fatal** | **fatal** | confirmed |
+| D1/D3 Firestore/Realtime constant-true / public rule (allows are additive) | serious | **fatal** | **fatal** | confirmed |
+| D1c Broad allow via unresolvable helper fn | minor | serious | serious | needs-check |
+| D2 Recursive `{document=**}` over-broad constant-true allow | serious | **fatal** | **fatal** | confirmed |
 | D4 Firebase client SDK used, no rules file | minor | serious | serious | needs-check |
-| E1 service_role / privileged key exposed to client | **fatal** | **fatal** | **fatal** | confirmed |
-| F1 Weak/default/hardcoded JWT or session secret | minor | **fatal** | **fatal** | confirmed |
+| F1 Weak/default/unset JWT or session secret (exposure of a hardcoded value → secrets) | minor | **fatal** | **fatal** | confirmed |
 | F2 Unverified JWT decode / `alg:none` (signature bypass) | serious | **fatal** | **fatal** | confirmed |
 | F3 tRPC/GraphQL public-where-protected | minor | serious | serious | needs-check |
-| F4 CORS `*` with credentials/authenticated endpoint | minor | serious | serious | confirmed |
-| F5 Mass-assignment of role/is_admin (reachable) | serious | **fatal** | **fatal** | confirmed |
+| F5 Mass-assignment of role/is_admin/tenant (reachable) | serious | **fatal** | **fatal** | confirmed |
 | F6 OAuth `state` not validated | minor | serious | serious | needs-check |
 
 Notes:
-- **E1** is fatal even at Hobby — a leaked service_role key grants total DB access the moment the
-  repo is shared, regardless of user count.
+- **Datastore-rule rows (A-series RLS, D-series Firebase) are auth's to emit** at the severities
+  shown — this vertical is the canonical owner of datastore authorization rules. When a public/anon
+  client key is also present, `secrets` cross-references THIS finding (for the key-exposure angle)
+  rather than emitting its own; exactly one module emits the open-data verdict per datastore.
+- **E1 is NOT emitted here** (an exposed `service_role` key is credential material owned by
+  `secrets`, which is `fatal` at every tier in its table). Section E detects it for RLS-bypass
+  context only and cross-references the `secrets` finding `id`.
 - **A2 deny-all is SAFE** — RLS on with zero policies blocks all access; minor at every tier
   (incomplete, never an exposure or launch blocker).
 - **C1 is fatal only on the raw-SQL/ORM path** AND when the guard is absent. An id-only query on an
@@ -252,15 +272,19 @@ match /{document=**} { allow read, write, create, update, delete: if true; }
 ```
 → **serious** at Hobby (no real data), **fatal** at Launch-ready/Scale · `confirmed`. The broadened
 verb set catches `create,update,delete` (world-*writable*, missed by the old `(read|write)` regex).
-No nested match restricts any path → entire DB world-accessible. (A helper like `isSignedIn()` or a
-narrowing nested match → D1c `needs-check` instead.)
+The condition folds to a literal `true`, so the op is open — Firestore `allow`s are **additive**, so a
+narrower nested match could only *add* access and can NEVER restrict this grant; there is no
+"nested override" escape. (Only an *unresolvable* helper like `isSignedIn()` in the condition demotes
+to D1c `needs-check` — a nested match never does.)
 
 ## 5. Evidence + fix
 
 Evidence uses the pinned shape verbatim: `"<path>:<line> — <one-line description>"` + the
-`confidence` flag. **Never put a raw secret value in evidence** (truncate to prefix + `…`). Each
-finding emits a one-paragraph plain-language explanation + a copy-pasteable fix, phrased at the Q5
-comm level (senior → terse + exact snippet; non-technical → plain sentence + snippet).
+`confidence` flag. **Never put a raw secret value in evidence** (truncate to prefix + `…`). The
+findings object is **closed** (`id / severity / confidence / evidence / rule / fix` only) — there is
+**no separate "explanation" field**. The plain-language "why it matters" goes inside `evidence` (the
+one-line description) and the copy-pasteable remediation inside `fix`, both phrased at the Q5 comm
+level (senior → terse + exact snippet; non-technical → plain sentence + snippet).
 
 | Finding | Evidence example | Copy-pasteable fix |
 | --- | --- | --- |
@@ -274,10 +298,9 @@ comm level (senior → terse + exact snippet; non-technical → plain sentence +
 | B3 authn≠authz | `app/api/admin/users/route.ts:3 — authenticated but no role check on admin op` · needs-check | After the session check: `if (session.user.role !== "admin") return new Response("Forbidden",{status:403});` |
 | C1 IDOR | `api/orders/[id]/route.ts:4 — raw query by id, no owner filter, no guard` · confirmed | `WHERE id = $1 AND user_id = $2` (or move to a client with RLS and scope the policy by `auth.uid()`). |
 | D1/D3 public rules | `firestore.rules:2 — allow read,write,create,update,delete: if true` · confirmed | Operation-specific rules, e.g. `allow read: if request.auth != null && request.auth.uid == resource.data.userId;` and for create `allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;` (Storage/Realtime use their own syntax). |
-| E1 service_role exposed | `src/lib/db.ts:4 — JWT decodes to role:service_role in client bundle (RLS bypass)` · confirmed | Remove the service_role key from any client/`PUBLIC_`/`NEXT_PUBLIC_`/`VITE_` var, **rotate it** in the Supabase dashboard, use only the anon key client-side. |
 | F1 weak secret | `.env:2 — NEXTAUTH_SECRET="secret" (default/weak)` · confirmed | Generate a strong secret (`openssl rand -base64 32`); set via env; never ship a literal. |
 | F2 unverified JWT | `src/auth.ts:8 — jwt.decode() used for auth (no signature check)` · confirmed | `jwt.verify(token, SECRET, { algorithms: ["HS256"] })`; never `decode` for auth, never `alg:none`. |
-| F5 mass-assignment | `api/users/update.ts:6 — update({...req.body}) into a table with a role column` · confirmed | Allowlist updatable fields: `update({ name, email })` — never spread the raw body into a row with `role`/`is_admin`. |
+| F5 mass-assignment | `api/users/update.ts:6 — update({...req.body}) into a table with a role/tenant column` · confirmed | Allowlist updatable fields: `update({ name, email })` — never spread the raw body into a row with `role`/`is_admin`/`tenant`/`tenant_id`. |
 | A7 / A5b / B2 / B3 / C2 / C3 / D1c / D4 / F3 / F6 needs-check | `<path>:<line> — couldn't verify <X>; check <dashboard/middleware/helper>` · needs-check | One concrete thing to check (dashboard RLS toggle, middleware coverage, helper's owner filter, console rules, the procedure's auth context) — phrased as "verify", never asserted. |
 
 Non-technical rephrasing (driven by comm_level), e.g. A1:

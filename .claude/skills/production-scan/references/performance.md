@@ -80,7 +80,7 @@ touches only already-fetched columns (no relation hop/query); the loop is over a
 cross-layer resolver/template is best-effort. Runtime tools (Bullet/Prosopite) exist because the
 static signature is incomplete.
 
-### B. Unindexed foreign key — `confirmed` (repo) + `needs-check` rider (live-DB index)
+### B. Unindexed foreign key — `confirmed` (the verdict-relevant claim is the repo-side structural fact)
 **Search:** parse schema/migration files for FK constraints — `REFERENCES`, `FOREIGN KEY`, Prisma
 `@relation`/`fields:`, Rails `add_reference`/`t.references`, Django `ForeignKey`/`OneToOneField`,
 TypeORM `@ManyToOne`/`@JoinColumn`. **Source the INDEX from migrations / authoritative schema, NOT
@@ -117,8 +117,11 @@ disabled).
 missing index is harmless in practice → **minor**. A used/hot FK (`WHERE fk = ?`, join, cascade in
 repo) → **serious**.
 
-Highest-precision check (a static structural fact) → `confirmed`; the one `needs-check` rider is "the
-live DB may carry an index the repo never declares."
+Highest-precision check (a static structural fact) → **one confidence: `confirmed`** (the
+verdict-relevant claim is the repo-side missing index, fully visible statically). The live-DB rider —
+"the live DB may carry an index the repo never declares" — is **not a second confidence**; fold it into
+the evidence text (`"…; verify no out-of-band index on the live DB"`). Never write
+`confirmed + needs-check rider` as the confidence value.
 
 ### C. Unbounded query — mostly `needs-check` (cardinality is genuinely off-repo)
 - **C1. No-LIMIT materializer (`needs-check`).** `Model.objects.all()`, `.findMany()` with no
@@ -174,8 +177,8 @@ both literally present. When in doubt, **stay silent**.
 | Finding | Hobby / Demo | Launch-ready | Scale / Commercial | Confidence |
 | --- | --- | --- | --- | --- |
 | N+1 query in a loop / `Promise.all`-map over fetched rows | N-A | N-A | **serious** | confirmed |
-| Unindexed FK that is **used/hot**, dialect doesn't auto-index (Postgres/SQLite raw-SQL; Prisma `@relation`; Rails `belongs_to` w/o migration index) | N-A | N-A | **serious** | confirmed (repo) + needs-check rider |
-| Unindexed FK that is **cold** (declared, never queried/cascaded in repo) | N-A | N-A | minor | confirmed (repo) |
+| Unindexed FK that is **used/hot**, dialect doesn't auto-index (Postgres/SQLite raw-SQL; Prisma `@relation`; Rails `belongs_to` w/o migration index) | N-A | N-A | **serious** | confirmed (live-DB rider folded into evidence) |
+| Unindexed FK that is **cold** (declared, never queried/cascaded in repo) | N-A | N-A | minor | confirmed |
 | Unbounded no-LIMIT query on a potentially-growing table (slice-after-fetch = extra evidence, not a new finding) | N-A | N-A | minor | needs-check |
 | `SELECT *` / column over-fetch on a wide or growing table | N-A | N-A | minor | confirmed |
 | Deep-offset pagination (or offset/page param with no finite page size) | N-A | N-A | minor | needs-check |
@@ -208,7 +211,7 @@ Per-row query on a `db.` receiver inside a loop over a fetched collection — 1+
 "serious not fatal" cap carries the can't-see-load caution. The `Promise.all(orders.map(o =>
 db.customer.find(...)))` variant is the same finding. Fix: `findMany({ include: { customer: true } })`.
 
-**B — unindexed FK, raw SQL on Postgres → serious at Scale (`confirmed` + rider).**
+**B — unindexed FK, raw SQL on Postgres → serious at Scale (`confidence: confirmed`).**
 ```sql
 -- migrations/003_orders.sql:5   (provider: postgresql; orders queried by customer_id elsewhere)
 CREATE TABLE orders (
@@ -218,7 +221,8 @@ CREATE TABLE orders (
 ```
 Postgres never auto-indexes FKs; no covering left-prefixed index in any migration; a
 `WHERE customer_id = ?` exists in repo → the FK is **hot**. → **serious**, `confidence: confirmed`
-(repo) + `needs-check` rider (live DB). Fix: `CREATE INDEX ON orders (customer_id);`. **Dialect
+(the live-DB rider — "verify no out-of-band index on the live DB" — rides in the evidence text, not a
+second confidence). Fix: `CREATE INDEX ON orders (customer_id);`. **Dialect
 flips it:** the same FK on **MySQL/InnoDB** is auto-indexed → exonerated; Rails `t.references :customer`
 → exonerated; Prisma `@relation` with no `@@index` → a finding. If `customer_id` were never queried →
 **minor** (cold FK).
@@ -248,14 +252,15 @@ evidence) would NOT be exonerated.
 
 ## 5. Evidence + fix
 
-Pinned shape: `"<path>:<line> — <desc>"` + `confidence`, tagged **per finding by provenance**
-(`confirmed`: N+1, `SELECT *`, FK repo-side · `needs-check`: unbounded no-LIMIT, deep-offset,
-no-caching, FK live-DB rider). Data-flow findings carry **multiple ordered evidence locations**
+Pinned shape: `"<path>:<line> — <desc>"` + **exactly one** `confidence` per finding, tagged by
+provenance of the verdict-relevant claim (`confirmed`: N+1, `SELECT *`, unindexed FK — the FK's
+live-DB rider is folded into the evidence text, NOT a second confidence · `needs-check`: unbounded
+no-LIMIT, deep-offset, no-caching). Data-flow findings carry **multiple ordered evidence locations**
 (producer + consumer). Never paste row data. For `needs-check`, name the off-repo thing to verify.
 
 Examples:
 - `routes/dashboard.js:20 — findMany() result fetched; routes/dashboard.js:22 — per-row customer query inside the loop (N+1)` · `confidence: confirmed`
-- `migrations/003_orders.sql:5 — FK orders.customer_id has no declared covering index (Postgres, FK queried in repo); verify no out-of-band index on live DB` · `confidence: confirmed` (+ needs-check rider)
+- `migrations/003_orders.sql:5 — FK orders.customer_id has no declared covering index (Postgres, FK queried in repo); verify no out-of-band index on live DB` · `confidence: confirmed` (the live-DB rider lives in the evidence text, not a second confidence)
 - `views.py:31 — User.objects.all() no limit on a potentially-growing table; views.py:32 — sliced to 10 after full fetch` · `confidence: needs-check`
 - `api/list.ts:14 — SELECT * on wide table posts (TEXT body pulled on every list render)` · `confidence: confirmed`
 - `api/feed.ts:9 — OFFSET pagination with growing page depth (degrades as offset grows)` · `confidence: needs-check`

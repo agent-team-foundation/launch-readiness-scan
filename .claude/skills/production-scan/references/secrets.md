@@ -83,6 +83,11 @@ print(round(-sum((v/n)*math.log2(v/n) for v in c.Counter(s).values()),2))' "<val
   (32/40/64), a stopword/placeholder, or ordinary prose/identifier.
 - **Non-entropy password path:** a short low-diversity value on a `password|passwd|pwd` name
   (e.g. `hunter2`) is still a finding (`needs-check`/serious) despite low entropy.
+- **Signing/session secret literals (in scope here):** a **string literal** passed as a JWT/session
+  signing secret — `jwt.sign(payload, "<literal>")`, `new JWT({ secret: "<literal>" })`,
+  `cookieSession({ secret: "<literal>" })`, `SECRET_KEY = "<literal>"` — is exposed credential
+  material and is caught here (the EXPOSURE). `auth` F1 owns only the orthogonal *weakness* check
+  (unset/short/dictionary); a strong hardcoded signing secret is a `secrets` finding, not F1.
 - Stage 2 hits are **always `needs-check`, capped `serious`** — entropy + a name proves *suspicion*,
   not secrecy or access.
 
@@ -97,24 +102,26 @@ Decode is bounded (see "Decode bounds"). JWT payload is the one mandatory decode
   admin material (report exposure; do NOT claim full breach — IAM may restrict). ≠ Firebase web
   config (Stage 4).
 
-### Stage 4 — cross-file semantic (the headline; mutually-exclusive outcomes)
+### Stage 4 — public/anon client key: detect, but DEFER the datastore verdict to `auth`
 
-Public client key alone is a false positive. Pair it with the rule files:
+**Ownership (per SKILL.md Step 4 matrix): `auth` owns datastore authorization rules** (RLS /
+Firestore / Storage / Realtime — it has the full parser, sections A/D) and emits the "rows are
+world-open" verdict. **`secrets` does NOT re-parse rules and does NOT emit an open-store finding.**
 
-| Outcome | Condition (in repo) | Class |
-| --- | --- | --- |
-| Confirmed permissive | public key + rule file grants open access | **provable**, fatal-eligible at Launch-ready+ |
-| Unknown | public key + no rule file in repo | **needs-check**, capped serious |
-| Confirmed restrictive | public key + rules restrict access | not a finding (note as checked) |
+What `secrets` does at this stage:
+- A **public/anon client key** *value* is public-by-design → **not a `secrets` finding on its own.**
+  Note it as context only.
+- If that public/anon key reaches a datastore that `auth` has flagged open (A1/A3/A4/A5/D1/D2/D3),
+  the verdict is **`auth`'s** — `secrets` cross-references `auth`'s finding `id` for the
+  key-reachability angle, emitting no separate row.
+- **`secrets` still owns the credential case:** an exposed **`service_role`/admin** key (decoded
+  `role:"service_role"`, `sb_secret_`, Firebase Admin `private_key`) is exposed credential material
+  → it is the §3 "Live service/admin credential material" row (`fatal`), and it is also where `auth`
+  E1 cross-references. That is a *secret*, not a rule.
 
-Parse per backend, syntax-aware:
-- **Supabase RLS** (`supabase/migrations/*.sql`, `*.policy.sql`): permissive = `using (true)` /
-  `with check (true)` / `disable row level security`. Honor role + command + table + migration
-  order (a later migration may re-enable; `for select` public-read ≠ open write). No RLS for a
-  table + `anon` key = **potential anonymous access** (grants/ownership still govern), `needs-check`.
-- **Firestore** (`firestore.rules`): parse `allow <ops>: if <cond>` per path; `if true` = open.
-- **Realtime DB** (`database.rules.json`): `".read": true` / `".write": true` (distinct syntax).
-- **Cloud Storage** (`storage.rules`): `allow … : if true`.
+Net: rule openness → `auth`; key material → `secrets`; exactly one module emits per fact. The
+RLS / Firestore / Storage / Realtime rule parsing lives in `auth` (sections A/D) — `secrets` does
+not duplicate it.
 
 ### Stage 5 — `.env` exposure & hygiene (git plumbing, not globbing)
 
@@ -157,18 +164,22 @@ pickaxe:
 
 | Finding | Hobby / Demo | Launch-ready | Scale / Commercial | Confidence |
 | --- | --- | --- | --- | --- |
-| Live service/admin credential material in tracked source (paired AWS secret, Stripe `sk_live_`/`whsec_`, GitHub/GitLab/npm/PyPI/Slack token, OpenAI/Anthropic, Google OAuth/`ya29.`, Twilio/SendGrid value, Supabase `sb_secret_`/`service_role` JWT, Firebase Admin `private_key`, `BEGIN … PRIVATE KEY`, connection string w/ inline password) | fatal | fatal | fatal | confirmed (exposure); validity needs-check |
-| Same credential found in git **history** (deleted from HEAD) | fatal | fatal | fatal | confirmed (presence); validity needs-check |
+| Live service/admin credential material in tracked source (paired AWS secret, Stripe `sk_live_`/`whsec_`, GitHub/GitLab/npm/PyPI/Slack token, OpenAI/Anthropic, Google OAuth/`ya29.`, Twilio/SendGrid value, Supabase `sb_secret_`/`service_role` JWT, Firebase Admin `private_key`, `BEGIN … PRIVATE KEY`, connection string w/ inline password) | fatal | fatal | fatal | confirmed |
+| Same credential found in git **history** (deleted from HEAD) | fatal | fatal | fatal | confirmed |
 | Tracked `.env` whose **contents** include a live-prefixed/entropy-passing key | serious | fatal | fatal | confirmed |
 | Tracked `.env` placeholder-only, OR `.env*` missing from `.gitignore` (none tracked) | minor | minor | minor | confirmed (hygiene) |
 | Generic high-entropy secret in tracked source (no live prefix, not a stopword) | minor | serious | serious | needs-check |
-| Public client key + **permissive rule file confirmed in repo** (`using (true)`, `allow …: if true`, `".write": true`, RLS disabled) | serious | fatal | fatal | confirmed (open store); prod-use needs-check |
-| Public client key + **NO rule file in repo** (rules may be dashboard-side) | minor | serious | serious | needs-check |
 | AWS access-key **ID alone** (no paired secret) | minor | serious | serious | needs-check |
 | Google `AIza…` browser key (no server-side use / unsafe restriction established) | minor | minor | serious | needs-check |
 | Real `sk_test_`/`rk_test_` test key (live test-mode access) | minor | minor | minor | confirmed |
 | Synthetic placeholder / `EXAMPLE` / `dummy` / `your_…` | minor | minor | minor | confirmed |
-| Public client key alone, confirmed-restrictive or no permissive config | N-A | N-A | N-A | — |
+| Public/anon client key + open/permissive datastore rules (RLS off, `allow: if true`, `".write": true`) | — | — | — | **owned by `auth` (sections A/D) — not a `secrets` row; cross-reference** |
+
+**One confidence enum per finding.** The Confidence column is a single value. The *exposure* is
+`confirmed` (the credential material is visible in the repo); the unverifiable riders — current
+**validity** (unrotated?), whether the repo was **pushed**, live **prod-use** — are NOT a second
+confidence. State them in the evidence text instead, e.g.
+`"src/db.ts:7 — Supabase service_role key hardcoded (current validity unverified)"`.
 
 Tier rule (`references/tiers.md`): highest tier any answer implies; **detected reality upgrades the
 tier — only on real (non-dead) usage** of a live credential / a real `users`+`password` table (a
@@ -196,17 +207,17 @@ const stripe = Stripe("sk_test_51HxampleAAAA...")
 → **minor, confirmed** every tier. A real `sk_test_` is a live test-mode key (separate it from a
 synthetic `your_stripe_key`) but neither is a breach — hygiene note only. `sk_live_` → fatal.
 
-**C — anon key + no RLS in repo → needs-check (the differentiator)**
+**C — anon key present → NOT a `secrets` finding; the datastore verdict is `auth`'s**
 ```ts
 // src/lib/supabase.ts:3
 const supabase = createClient(URL, "eyJ...role:anon...")   // public by design
-// supabase/migrations/*.sql — no RLS policy for any table; "row level security" = 0 hits
 ```
-→ **serious, needs-check** at Launch-ready (minor at Hobby). Anon key is public by design; the
-finding is semantic — public key + no RLS = **potential anonymous access** (CVE-2025-48757), but
-grants/ownership govern it and rules may be dashboard-side → needs-check, capped serious. If a repo
-rule file instead held `allow read, write: if true` / `using (true)`, that is a **confirmed open
-data store** → fatal at Launch-ready+ (Stage 4 confirmed-permissive branch).
+→ An `anon`/public client key is **public by design — `secrets` emits nothing for it.** Whether the
+data behind it is actually exposed (RLS off, `allow: if true`, CVE-2025-48757 class) is parsed and
+emitted by the **`auth`** module (sections A/D). If a public key reaches an `auth`-flagged open
+datastore, `secrets` cross-references `auth`'s finding `id` for context only. Contrast with a
+**`service_role`/`sb_secret_`** key in client-reachable code — *that* is exposed credential material
+and IS a `secrets` finding (Example A, `fatal`).
 
 ## 5. Evidence + fix
 
@@ -222,10 +233,10 @@ Examples:
 - `config/db.ts:4 — Postgres connection string with inline password (postgres://…@db.host)` ·
   `confidence: confirmed`
 - `.env:1 — tracked .env contains a live-prefixed key (sk_live_…)` · `confidence: confirmed`
-- `src/lib/supabase.ts:3 — anon key present; no RLS policy in repo (potential anon access)` ·
-  `confidence: needs-check`
-- `firestore.rules:5 — allow read, write: if true (confirmed open data store)` ·
-  `confidence: confirmed`
+
+(Open-datastore evidence like `firestore.rules:5 — allow read, write: if true` or
+`migrations/*.sql — RLS off` is emitted by the **`auth`** module, not `secrets` — `auth` owns the
+datastore-rule verdict. `secrets` cross-references it only for the key-exposure angle.)
 
 Fixes (phrased at Q5 comm-level):
 - **Service/admin key (senior):** "Remove the hardcoded key; load from `process.env`. Rotate it now
@@ -241,10 +252,8 @@ Fixes (phrased at Q5 comm-level):
   rotate everything inside — a pushed `.env` is already leaked."
 - **`.env` hygiene only:** "Add `.env*` to `.gitignore` so you don't accidentally commit secrets
   later. Nothing is leaked yet — this is prevention."
-- **Public key + no confirmable RLS (needs-check):** "Your Supabase `anon` key is meant to be
-  public — that's fine. The risk is whether Row Level Security is ON. I couldn't see your policies
-  in the code (they may be in the dashboard). Open Supabase → Authentication → Policies and confirm
-  every table has RLS on; without it, anyone with this key can read/write your whole database."
-- **Confirmed permissive rule in repo:** "Your rules file says `allow read, write: if true` — anyone
-  on the internet can read and write your database right now. Replace it with real access rules
-  (auth required) before launch."
+- **`anon`/public key (the open-data fix belongs to the `auth` report):** "Your Supabase `anon` key
+  is meant to be public — that's fine on its own. Whether your data is actually exposed (Row Level
+  Security off, or `allow: if true` rules) is covered in the access-control section of this report
+  (the `auth` checks)." The concrete RLS / Firestore fix wording is provided by the `auth` module,
+  which owns the datastore-rule verdict.

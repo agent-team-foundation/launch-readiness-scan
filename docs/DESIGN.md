@@ -253,8 +253,8 @@ The canonical artifact. Everything else renders from it. Written to the scanned 
 ```
 
 Each `verticals[].findings[]` object carries everything a finding needs (`id / severity /
-vertical / evidence / rule / fix`) so any downstream consumer reads it directly, with no second
-classification pass. The evidence string is the pinned C11 schema verbatim; `confidence` is the
+confidence / evidence / rule / fix`; `vertical` is the parent `key`, not repeated per finding) so
+any downstream consumer reads it directly, with no second classification pass. The evidence string is the pinned C11 schema verbatim; `confidence` is the
 C13 flag. This is why JSON is the contract: the human report and the frontend card both read
 these same objects rather than re-deriving anything.
 

@@ -3,9 +3,17 @@
 Key: `error-handling`. Evidence schema (pinned in SKILL.md, reused verbatim):
 `"<path>:<line> — <one-line description>"` plus `confidence: confirmed | needs-check`.
 
-Scope: unhandled async/promise rejections, no error boundary, crashes on edge cases, leaking
-stack traces / debug surfaces to users, and error-path handling that swallows failures or logs
-sensitive data.
+Scope (this module owns): unhandled async/promise rejections, swallow-and-continue / over-broad
+catch, missing root error boundary, crashes on edge cases, returning exception internals (stack
+traces) to users from a catch block, and missing timeouts / resource guards. (The debug-mode flag
+and source maps are NOT here — owned by `deploy-config`.)
+
+**Out of scope (defer, do NOT emit a `findings[]` row — cross-reference the owner):**
+- **Sensitive data written to logs** (PII / secrets / `req.body` / headers in an error path) →
+  owned by **`input-data-safety`**. Detecting it in a catch block is fine, but the verdict-
+  contributing finding is theirs.
+- **Error tracking / Sentry / central `logger.error` / health endpoint** ("you won't know when it
+  breaks") → owned by **`observability`** (A1). This module emits nothing for it.
 
 **Supported languages:** JS/TS and Python have mechanical detectors. For other languages, run
 only the universal catch smells (empty / bare / swallowed) best-effort and emit:
@@ -19,8 +27,8 @@ Applies **broadly** — the gate selects *which* detectors fire, not whether the
 
 - **Always** if executable code is present (JS/TS, Python). Catch-smell and unhandled-async
   detectors are language-driven.
-- **Server detectors** (debug-leak, stack-trace-to-client, timeouts, global handler,
-  observability) fire when a **network-facing entrypoint** exists — detect by entrypoint, not
+- **Server detectors** (stack-trace-to-client / exception-internals leakage, timeouts, global
+  handler) fire when a **network-facing entrypoint** exists — detect by entrypoint, not
   only by framework import:
   - framework imported AND used: `express`, `fastify`, `koa`, `nest`, `next` route/api, `flask`,
     `django`, `fastapi`, `aiohttp`, `starlette`; OR
@@ -56,19 +64,15 @@ runtime / dashboard / wiring / type resolution; capped at `serious`, never a sil
 **If a claim needs type/symbol resolution we can't do statically → `needs-check`, not a silent
 flag.**
 
-### A. Debug / stack-trace leakage to users
+### A. Stack-trace leakage to users (debug-mode flag & source maps are owned by `deploy-config`)
 
-- **Flask/Django debug mode** —
-  - `provable` (fatal-eligible): a literal-true with no env guard in production config —
-    `app.run(..., debug=True)`, `app.debug = True`, `app.config['DEBUG'] = True`,
-    `^\s*DEBUG\s*=\s*True` in the active settings module.
-  - `provable` **truthy-default env read** (same class as hardcoded True): `os.getenv('DEBUG',
-    'True')`, `config('DEBUG', default=True)`, `... or True` — unset-in-prod ⇒ debug on.
-  - `needs-check`: env-/config-/CLI-/manifest-driven (`FLASK_ENV`, `FLASK_DEBUG=1`, Compose/k8s
-    env, `--debug`), an env read with a **safe/False/no default**, or `DEBUG=True` in a dev/test
-    settings file (`settings_dev.py`, `settings/local.py`, `*_test.py`) — report which module to
-    confirm. Imported/inherited/computed `DEBUG` → resolve the active module if cheap, else
-    `needs-check`.
+- **Debug-mode flag (`debug=True` / `DEBUG=True` / truthy-default env) and production source
+  maps are NOT detected here** — they are config facts owned by **`deploy-config`** (`DC-DEBUG`,
+  `DC-SOURCEMAP`), which resolves the prod-entrypoint vs `__main__`/dev-settings nuance. Per the
+  ownership matrix, this module emits **no** `findings[]` row for them; if you need to mention the
+  consequence ("debug on → tracebacks reach users"), cross-reference the deploy-config finding id.
+  This module owns only the **code pattern** below — explicitly returning exception internals from
+  a catch block, which is independent of the debug flag.
 - **Exception internals returned to the client** — two detectors:
   - **A1 `provable`** — key off the **caught exception binding** (`catch (X)` / `except … as X`).
     Flag when a response sink receives `X.stack` / `X` / `str(X)` / `repr(X)` /
@@ -84,10 +88,6 @@ flag.**
     `Error` to `{}` — `needs-check` unless a custom serializer/`toJSON` exposes `.stack`.
   - **Severity by content, not name:** stack / internal paths / SQL / secrets = high; a generic
     message with no internals = lower.
-- **Source maps to prod** — `needs-check`, **config-flag only** (do NOT use `.map`-file
-  presence — gitignored / build-local). Flag `productionBrowserSourceMaps: true`,
-  `sourcemap: true`, `devtool: 'source-map'` in next/vite/webpack/rollup config. Minor unless it
-  provably exposes sensitive source.
 
 ### B. Unhandled async (JS/TS)
 
@@ -118,16 +118,19 @@ flag.**
 - **Task exception never retrieved** — `needs-check`. `gather(...)` with no `return_exceptions`
   handling, or a task whose `.result()`/`.exception()` is never read.
 
-### C. Server error handling + observability
+### C. Server error handling (error tracking deferred to `observability`)
 
 - Do **NOT** flag mere absence of a global handler (frameworks already convert uncaught request
   errors to 500s; a continuing `uncaughtException` handler is itself dangerous).
 - **Swallow-and-continue global handler** — `provable` anti-pattern.
   `process.on('uncaughtException'|'unhandledRejection', …)` that logs and does **not**
   `process.exit` / rethrow / let a supervisor restart — continuing can corrupt state.
-- **No error observability on a Scale server** — `needs-check`. No error-tracking SDK
-  (`Sentry`/`@sentry/*`), no central `logger.error`, no framework error hook → "you won't know
-  when it breaks". Cross-reference observability module; do not duplicate its verdict.
+- **Error tracking / "you won't know when it breaks" is NOT this module's fact.** Missing
+  error-tracking SDK / Sentry / central `logger.error` is **owned solely by the `observability`
+  module (A1)** — its applies-when gate (a server-capable deployable) is met by every server this
+  module would key on, so `observability` is always in scope when a server entrypoint exists. This
+  module emits **no** error-observability finding under any condition. Mention it in prose only if
+  useful, cross-referencing `observability` A1's finding id; never add a `findings[]` row for it.
 
 ### D. React error boundary
 
@@ -182,75 +185,101 @@ flag.**
   and not `.close()`d in `finally`; a DB conn/cursor/lock acquired with no `with`/`try-finally`;
   JS file handle/stream/DB client opened with no `finally` close.
 
-### Blast-radius modifiers (apply on top of the base table)
+### Path classification (deterministic inputs to the severity table)
 
-- **Critical-path bump (+1 level):** a swallowed exception, missing timeout, or leak on a
-  **payment/auth/data-write** path (`/login`, `/checkout`, `stripe.*`, `charge*`, DB
-  write/`UPDATE`/`DELETE`).
-- **Exposure bump:** a leak/timeout on a public, unauthenticated handler is worse than in an
-  internal script.
-- **Content gate (down):** raw exception text with no sensitive content (no stack/internal
-  paths/secrets) does not reach `fatal` at Scale — stays serious.
-- **Frequency/recovery:** a hot-path finding (route/render/module-init) that can reject and
-  crash the process is worse than non-critical background fire-and-forget.
+The per-tier table in §3 has **separate rows per path class** — there is no free-floating "+1
+level" / "worse" modifier to apply by judgment. Classify each finding's path **once**, by these
+mechanical predicates, then read the matching row. A finding belongs to the **highest** class it
+matches (critical-path beats public-unauth beats background).
+
+- **`critical-path`** — the offending statement is on a **payment / auth / data-write** path:
+  file or route path matches `/login`, `/logout`, `/checkout`, `/pay`, `/billing`, `/auth`;
+  OR the enclosing function/handler calls `stripe.*`, `charge*`, `refund*`, a password/token/
+  session op; OR a DB write (`INSERT`/`UPDATE`/`DELETE`, `.save|create|update|delete()`).
+- **`public-unauth`** — the offending statement is inside a network-facing handler (per §1 entry
+  detection) with **no** auth gate resolvable in scope (no auth middleware / decorator / guard on
+  the route). If auth wiring is off-repo / unresolved → treat as `public-unauth` but the finding
+  is `needs-check` (capped at serious by the honesty rule).
+- **`background`** — everything else: internal scripts, workers, fire-and-forget, module-init not
+  reachable from a public handler.
+
+**Content gate (already deterministic, keep applying):** stack-trace / leak severity is set by
+*content*, not path — raw exception text with **no** sensitive content (no stack / internal paths
+/ SQL / secrets) uses the "generic message" rows and **cannot reach `fatal`** at any tier.
+
+**Can a confirmed `serious` become `fatal`?** Only by landing on a row whose cell is `fatal` at
+the chosen tier — never by a modifier. The two confirmed escalations to `fatal` are enumerated
+rows in §3: (a) **sensitive** stack/internals returned to client on any path → `fatal` at Scale;
+(b) a **floating promise / un-awaited reject on a `critical-path` or `public-unauth` handler that
+can crash the process** → `fatal` at Launch-ready+ . A confirmed-serious finding on a `background`
+path stays `serious` — it does not float up. `needs-check` findings are capped at `serious` (†)
+and can never become `fatal`, on any path.
 
 ---
 
 ## 3. Per-tier severity table
 
-Cells = base `fatal | serious | minor | N-A`; the modifiers above adjust within a column.
-`needs-check` rows are **capped at serious** (honesty rule), marked †.
+Cells = the final `fatal | serious | minor | N-A` for that finding **at that path class** — there
+is no modifier to add on top. Where path class changes the verdict, the finding has **one row per
+path class** (`critical-path` / `public-unauth` / `background`); classify the path once per §
+"Path classification", then read the single matching cell. `needs-check` rows are **capped at
+serious** (honesty rule), marked †.
 
 | Finding | Hobby / Demo | Launch-ready | Scale / Commercial |
 | --- | --- | --- | --- |
-| Debug literal-True / truthy-default env, no guard, prod config (provable) | serious | **fatal** | **fatal** |
-| Debug env-driven / dev-only settings file †(needs-check) | minor | serious | serious |
-| Stack / internal paths / SQL / secrets returned to client (provable, sensitive) | minor | serious | **fatal** |
-| Generic exception message (no internals) to client (provable) | minor | minor | serious |
-| Source-map config emits public maps †(needs-check) | N-A | minor | minor |
-| Floating promise on a hot path (route/render/init) that can reject (provable) | minor | **fatal** | **fatal** |
-| Floating promise / un-awaited coroutine in background path (provable) | minor | serious | serious |
+| Stack / internal paths / SQL / secrets returned to client — sensitive content, any path (provable) | minor | serious | **fatal** |
+| Generic exception message (no internals) to client — content gate, any path (provable) | minor | minor | serious |
+| Floating promise / un-awaited reject on `critical-path` or `public-unauth` handler that can crash the process (provable) | minor | **fatal** | **fatal** |
+| Floating promise / un-awaited coroutine — `background` path (provable) | minor | serious | serious |
 | Unresolved-callee bare call (may be a promise) †(needs-check) | minor | minor | serious |
 | Promise in boolean position, callee resolved async (provable) | minor | serious | serious |
 | Unsafe optional chaining — crash `(a?.b).c` (provable) | minor | serious | serious |
 | Optional-chaining wrong-value `a?.b + 1` → NaN (provable) | minor | minor | minor |
 | Swallow-and-continue global handler (provable) | minor | serious | serious |
-| No error observability on a Scale server †(needs-check) | N-A | N-A | serious |
 | No root React Error Boundary / missing `global-error.tsx` †(needs-check) | minor | serious | serious |
 | try/catch around `use()` / child render where only a boundary works (provable) | minor | minor | serious |
-| Swallowed exception (empty / `except: pass` / caught-not-logged-not-recovered) (provable) | minor | minor | serious |
-| Over-broad / bare `except:` not at a converting boundary (provable) | minor | minor | serious |
-| Error/catch path logs sensitive data (`req.body`/headers/exception w/ secrets) (provable) | minor | serious | **fatal** |
-| Network call no timeout — provable client, sync request path (provable) | minor | serious | serious |
+| Swallowed exception — `critical-path` (empty / `except: pass` / caught-not-logged-not-recovered) (provable) | minor | serious | **fatal** |
+| Swallowed exception — `public-unauth` / `background` path (provable) | minor | minor | serious |
+| Over-broad / bare `except:` not at a converting boundary — `critical-path` (provable) | minor | serious | serious |
+| Over-broad / bare `except:` not at a converting boundary — `public-unauth` / `background` (provable) | minor | minor | serious |
+| Network call no timeout — provable client, sync request path, `critical-path` (provable) | minor | serious | **fatal** |
+| Network call no timeout — provable client, sync request path, `public-unauth` / `background` (provable) | minor | serious | serious |
 | Network call no timeout — wrapper/instance/signal may supply †(needs-check) | minor | minor | serious |
 | Unbounded retry / resource without cleanup †(needs-check) | N-A | minor | serious |
 
 Notes:
-- Debug-in-prod is fatal-eligible only in the **provable literal/truthy-default, no-guard, prod
-  config** form (Werkzeug debugger = RCE + traces to real users). Env-/dev-file forms are
-  `needs-check`, capped at serious.
+- **Debug-mode flag & source maps are owned by `deploy-config`** (`DC-DEBUG`/`DC-SOURCEMAP`) — not
+  rows here. This module's debug-adjacent finding is only the **code pattern** of returning
+  exception internals from a catch (the two content-gated rows above).
 - Stack-trace severity is **content-gated**: sensitive content → fatal at Scale; generic message
-  stays serious.
-- A floating promise on a hot path that can reject is fatal-eligible at Launch-ready+ (unhandled
-  rejection crashes the Node process — tiers.md "no crash paths"). Background fire-and-forget
-  stays serious/minor.
-- The **critical-path modifier** bumps swallowed/timeout/leak rows on payment/auth/write paths
-  (e.g. swallowed `charge_card` = serious at Launch-ready, not minor).
+  stays serious. Content, not path, picks the row.
+- A floating promise on a `critical-path` / `public-unauth` handler that can reject is
+  fatal-eligible at Launch-ready+ (unhandled rejection crashes the Node process — tiers.md "no
+  crash paths"). The same reject on a `background` path is its own lower row (serious/minor).
+- `critical-path` vs `public-unauth`/`background` is encoded as **distinct rows**, not a bump:
+  swallowed `charge_card` reads the `critical-path` row (serious at Launch-ready), the same
+  swallow in a worker reads the `background` row (minor at Launch-ready).
+- The "error path logs sensitive data" row is **owned by `input-data-safety`** (ownership matrix);
+  it is listed here only for completeness — do NOT emit a `findings[]` row for it from this
+  module; cross-reference the `input-data-safety` finding id instead.
 - Every † row is capped at serious regardless of tier.
 
 ---
 
 ## 4. Calibrated examples
 
-**Example 1 — Flask debug in prod (top tier, provable).**
-```python
-# app.py  (tracked, no env guard)
-app.run(host="0.0.0.0", debug=True)
+**Example 1 — exception internals returned to the client (this module's own finding, provable).**
+```js
+// routes/order.ts  (tracked)
+} catch (err) {
+  res.status(500).json({ error: err.stack })   // caught binding → response sink
+}
 ```
-→ **fatal at Launch-ready/Scale** (serious at Hobby). `provable`. Werkzeug's debugger serves an
-interactive traceback console — full stack traces in the browser + arbitrary code execution.
-`DEBUG = config('DEBUG', default=True)` is the **same** finding (truthy default ships debug-on
-when unset). But `DEBUG=True` in `settings_dev.py` is `needs-check`, capped at serious.
+→ **serious at Launch-ready, fatal at Scale** (content-gated: a stack trace leaks internal paths /
+SQL / library versions). `provable` — keyed off the caught binding `err` reaching `res.json`.
+Fix: return a generic message + a correlation id; log the detail server-side. (The Flask
+`debug=True` *flag* that also leaks traces is a separate finding owned by `deploy-config` — this
+row is only the explicit `res.send(err.stack)` code pattern.)
 
 **Example 2 — `void` on a hot-path promise (false-negative trap, provable).**
 ```ts
@@ -259,21 +288,24 @@ app.post("/checkout", (req, res) => {
   res.send("ok")
 })
 ```
-→ **fatal at Launch-ready/Scale**, minor at Hobby. `provable` (same-repo async fn on a request
-hot path) + critical-path modifier (payment). `void` silences the linter, not the runtime. The
-same `void backgroundLog()` in a non-critical script stays serious. `void` is never a fix.
+→ **fatal at Launch-ready/Scale**, minor at Hobby. `provable`; path class = `critical-path`
+(`/checkout` + `chargeCard`), so it reads the "floating promise … `critical-path`/`public-unauth`
+handler that can crash" row (fatal at Launch-ready+). `void` silences the linter, not the runtime.
+The same `void backgroundLog()` in a worker is path class `background` → it reads the lower
+"`background` path" row (serious). `void` is never a fix.
 
-**Example 3 — swallowed exception on a payment path (provable + critical-path bump).**
+**Example 3 — swallowed exception on a payment path (provable, `critical-path` row).**
 ```python
 try:
     charge_card(order)
 except Exception:    # broad catch
     pass             # swallowed — no log, no rethrow, no recovery
 ```
-→ **serious at Launch-ready** (bumped from minor by the payment modifier), escalating at Scale.
-`provable`. **ONE** consolidated finding (broad-catch + swallowed, highest severity), not three.
-A failed charge looks like success and no one is told. An `except Exception` that logged and
-returned a 500 at a request boundary would NOT be flagged.
+→ **serious at Launch-ready** (reads the "Swallowed exception — `critical-path`" row, fatal at
+Scale), `provable`. Path class = `critical-path` (`charge_card`). **ONE** consolidated finding
+(broad-catch + swallowed, highest severity per §F), not three. A failed charge looks like success
+and no one is told. The same swallow in a worker reads the `background` row (minor at Launch-ready).
+An `except Exception` that logged and returned a 500 at a request boundary would NOT be flagged.
 
 **Example 4 — React try/catch around a fetch, no Error Boundary (needs-check anchor).**
 ```tsx
@@ -295,32 +327,35 @@ won't catch render throws — add `react-error-boundary` / `global-error.tsx`".
 
 Evidence = `"<path>:<line> — <one-line description>"` + `confidence: confirmed | needs-check`.
 
-**Absence-finding citation:** an absence has no offending line. Cite the **app root** (no line
-/ `:0`) where "app root" = each file instantiating the server (`express()`, `createServer`,
-`Fastify()`, `new Koa()`, `lambda_handler`) or mounting the React root (`createRoot`,
-`ReactDOM.render`, `app/layout.tsx`). Emit **exactly one absence finding per detected app root**
-(a monorepo with three Express apps lacking a converting error path → three findings, one per
-root) so re-runs are deterministic.
+**Absence-finding citation:** an absence has no offending line — use the SKILL.md sentinel form
+`"<anchor>:0 — <what was absent> (searched: <scope>)"`. The **anchor** is the **app root**: each
+file instantiating the server (`express()`, `createServer`, `Fastify()`, `new Koa()`,
+`lambda_handler`) or mounting the React root (`createRoot`, `ReactDOM.render`, `app/layout.tsx`).
+Emit **exactly one absence finding per detected app root** (a monorepo with three Express apps
+lacking a converting error path → three findings, one per root) so re-runs are deterministic.
 
 Fix wording adapts to comm level (Q5: senior → file:line + exact fix; non-technical → plain).
 
 | Finding | Evidence example | Fix (senior) | Fix (non-technical) |
 | --- | --- | --- | --- |
-| Debug in prod (literal/truthy-default) | `app.py:42 — Flask app.run(debug=True), no env guard` · confirmed | `debug=False`; read env with a **False** default; never enable Werkzeug debugger in prod | "Turn off debug mode before launch — right now any error shows your code and lets people run commands on your server." |
-| Debug env-/dev-file driven | `settings_dev.py:5 — DEBUG=True in dev settings; confirm prod module` · needs-check | Confirm prod settings set `DEBUG=False`; default the env read to False | "Looks like debug might be on — double-check your production settings turn it off." |
 | Stack / internals to client | `routes/api.ts:88 — caught err.stack returned in res.json (catch e)` · confirmed | Return a generic message + log the stack server-side; never serialize the caught exception | "Don't send the raw error to users — show 'Something went wrong' and keep the details in your logs." |
 | Floating promise (hot path) | `routes/checkout.ts:30 — void chargeCard() in route handler; rejection unhandled` · confirmed | `await` it (or `.catch` + handle); `void` is not a fix | "This payment runs without checking if it failed and can crash your server — add `await` so it waits and catches errors." |
 | Un-awaited coroutine (Python) | `worker.py:19 — sync_orders() coroutine called without await; body never runs` · confirmed | `await sync_orders()` or `asyncio.create_task(...)` keeping a reference | "This task never actually runs — it needs `await`." |
 | Optional-chaining crash | `ui/Cart.tsx:15 — (cart?.items).length throws when cart is undefined` · confirmed | Chain through: `cart?.items?.length`, or guard first | "If this data is missing the page crashes — handle the empty case." |
 | Swallow-and-continue global handler | `server.ts:8 — uncaughtException handler logs but does not exit/restart` · confirmed | Log → graceful shutdown → supervisor restart; don't continue with corrupt state | "After a serious crash the server keeps running broken — let it restart cleanly instead." |
-| No error observability (Scale) | `server.ts — no Sentry / central logger.error on a Scale server` · needs-check | Wire an error tracker (Sentry) + structured `logger.error` in a central handler | "Add error tracking so you find out when something breaks in production." |
-| No root Error Boundary | `src/App.tsx — no Error Boundary / global-error.tsx near root` · needs-check | Wrap the tree in `react-error-boundary` or add `app/global-error.tsx` (try/catch can't catch render-phase throws) | "Add a fallback screen so one broken component doesn't blank out the whole app." |
+| No root Error Boundary | `src/App.tsx:0 — no Error Boundary / global-error.tsx near root (searched: src/**, app/**)` · needs-check | Wrap the tree in `react-error-boundary` or add `app/global-error.tsx` (try/catch can't catch render-phase throws) | "Add a fallback screen so one broken component doesn't blank out the whole app." |
 | Swallowed exception | `jobs/sync.py:51 — except Exception: pass (no log/rethrow/recovery)` · confirmed | Log + rethrow, or recover explicitly; at a boundary, convert to a controlled failure | "Don't silently ignore errors here — at least log them so you know when this breaks." |
 | Over-broad / bare except | `worker.py:12 — bare except: also catches KeyboardInterrupt/SystemExit` · confirmed | Catch a specific type, or `except Exception` only at a boundary that logs+converts; in JS, `if (!(e instanceof X)) throw e` | "Catch the specific error you expect, not everything — this hides real bugs." |
-| Error path logs sensitive data | `auth.ts:40 — catch logs req.headers (Authorization) to console` · confirmed | Redact before logging; log an ID, never the raw request/exception with secrets (see input-data-safety) | "Your error logs are recording passwords/tokens — log an ID instead so secrets don't leak into logs." |
 | No timeout on network call | `client.py:9 — requests.get() has no timeout (can hang forever)` · confirmed | `requests.get(url, timeout=5)`; for `fetch`, pass `AbortSignal.timeout(5000)` (fetch has no `timeout` option) | "Add a time limit to this request so the app doesn't freeze if the other server is slow." |
 
-**Honesty floor:** only `provable` findings may be `fatal`. `needs-check` rows (env-/dev-file
-debug, unresolved-callee calls, source-map config, no observability, React boundary, discarded
-`create_task`, wrapper-maybe timeouts, unbounded retry, resource cleanup) are reported as
-"likely / couldn't verify — check X" and capped at `serious`; never a silent hard-cap.
+**Not emitted by this module** (detected here but owned elsewhere — cross-reference, never a
+`findings[]` row): *error path logs sensitive data* (`req.body`/headers/exception w/ secrets) →
+`input-data-safety`; *no error tracking / Sentry / central `logger.error`* → `observability` (A1).
+
+**Honesty floor:** only `provable` findings may be `fatal`. `needs-check` rows (unresolved-callee
+calls, React boundary, discarded `create_task`, wrapper-maybe timeouts, unbounded retry, resource
+cleanup) are reported as "likely / couldn't verify — check X" and capped at `serious`; never a
+silent hard-cap. (Debug-mode flag and source-map config are NOT this module's rows — owned by
+`deploy-config`.)
+
+---

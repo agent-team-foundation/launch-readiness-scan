@@ -9,13 +9,13 @@ severity table).
 
 | Tier | Triggered by | In scope | Bar for "pass" |
 | --- | --- | --- | --- |
-| **Hobby / Demo** | <~10 users, no real user data, not charging, "still building" | Secrets is hard-required; everything else advisory | Don't leak secrets; don't crash on the happy path. Performance / scale / observability = skipped or "nice to have". |
+| **Hobby / Demo** | <~10 users, no real user data, not charging, "still building" | Secrets always in scope; auth, input/data safety, error-handling, deploy-config still apply where present and **can be serious/fatal at Hobby** (per each module's own Hobby column — e.g. an exposed `service_role`/admin key is `fatal` at every tier; a confirmed-open datastore is `serious` at Hobby, `fatal` at Launch-ready+). Tests / observability / performance are advisory or skipped. | Don't leak secrets; lock down an open datastore; don't crash on the happy path. The exact Hobby bar per area is each module's Hobby severity column — NOT a blanket "everything advisory". |
 | **Launch-ready** | hundreds of users, OR handles real user data, OR preparing to launch | Secrets + Auth/access + Input/data safety + basic Error handling + basic Deploy/config. Tests / observability advisory. | No exposed secrets, no open data, inputs validated, no obvious crash paths, prod/dev config split. **This is the default tier.** |
 | **Scale / Commercial** | thousands+ users, OR charging money, OR already live at size | All of Launch-ready PLUS performance/scalability, observability (error tracking + logging), reliability depth, and compliance flags if charging | Everything in Launch-ready solid, plus it won't fall over under load and you'll know when it breaks. |
 
 ## Selection rule
 
-1. **Take the highest tier any answer implies.** Handles payments → at least Launch-ready even if
+1. **Take the highest tier any answer implies.** Handles payment data OR charging money → **Scale** (unconditional, highest stakes); other real user data / hundreds of users → at least Launch-ready, even if
    "10 users". Charging money → Scale.
 2. **Detected reality overrides a softer answer and upgrades the tier (the honesty rule).** If the
    user says "no real user data" but the code has a `users` table with a `password` column, or a

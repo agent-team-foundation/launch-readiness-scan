@@ -163,14 +163,25 @@ No cell is ever `fatal` (honesty cap). Below Scale all findings are `minor` advi
 | `"test"` script is the default no-op / lint-only shell | minor | minor | serious |
 
 Rules:
-- **Hobby/Demo = `minor` advisory** across the board (tests are "nice to have" = advisory, not
-  skipped). Surface a one-line note, never a blocker.
-- **Launch-ready = `minor` advisory** for everything; recommend the §5 bar, never block.
+- **"Advisory" defined:** an advisory finding is **capped at `minor`**, so by the SKILL.md verdict
+  function it can cost a *perfect* "Ready to launch" (→ Almost there) but can **never** floor the
+  verdict at "Not yet" or "Do not launch". Advisory = severity-capped, NOT verdict-invisible. Below
+  Scale, missing tests are `minor` — they cost a perfect "Ready to launch" (→ Almost there) but
+  never floor the verdict at "Not yet"/"Do not launch". At Scale a real gap is `serious` (→ Not yet).
+- **Hobby/Demo = `minor` advisory** across the board (tests are "nice to have"). Surface a one-line
+  note; it never floors the verdict (worst case: keeps you at Almost there, not Ready).
+- **Launch-ready = `minor` advisory** for everything; recommend the §5 bar. Same as above —
+  capped at `minor`, so it can cost a perfect Ready but never floors at Not yet.
 - **Scale = `serious`** for real gaps, never `fatal`. No-CI-at-all is `serious` (nothing gates a
   regression — worse than CI-without-a-test-step). Auth/payment/webhook gaps are `serious`.
-- **`needs-check` items never by themselves change the verdict band** — only **confirmed**
-  findings gate the deterministic verdict, so a re-run that differs on a `needs-check` route can't
-  flip Not-yet ⇄ Almost-there (preserves the same-verdict-on-re-run guarantee).
+- **Every emitted finding gates by its severity — `confirmed` and `needs-check` alike** (per the
+  SKILL.md verdict function). A `needs-check` finding here is capped at `serious` (no cell is ever
+  `fatal`), so at Scale it can floor the verdict at Not yet, and below Scale it stays `minor`
+  advisory. The same-verdict-on-re-run guarantee holds **because the static scan is mechanical** —
+  a flow's co-reference signals either match or they don't, so the same repo at the same tier
+  yields the same `needs-check` set every run — **NOT** because `needs-check` is excluded from the
+  verdict. (The only confirmed-vs-needs-check distinction is the fatal cap, which doesn't apply to
+  this module since nothing here is ever `fatal`.)
 - A no-op `"test"` script is the **same finding** as "no real tests" (one finding, not two); the
   dedicated row is its severity calibration.
 
@@ -182,7 +193,7 @@ Rules:
 "scripts": { "dev": "next dev", "build": "next build", "start": "next start" }
 ```
 → **minor (advisory)** at Launch-ready · No tests/CI. Heuristic WARN — absence doesn't prove
-breakage; can't fail the launch below Scale. At **Scale** → **serious**.
+breakage; below Scale it is `minor` (→ Almost there, never Not yet). At **Scale** → **serious** (→ Not yet).
 
 **Example 2 — default no-op / lint-only test script (false "tests present").**
 ```jsonc

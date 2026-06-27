@@ -23,6 +23,26 @@ flow honestly, don't assert it.
 ignore) do **NOT** exonerate — report them as an extra signal: `finding suppressed by inline
 directive at <file>:<line> — verify intentional`.
 
+**Ownership (per SKILL.md Step 4 matrix).** This module is the **canonical owner** of
+"**sensitive data written to logs (PII / secrets in plaintext logs)**" — every finding in §2.F is
+emitted here, against this module's per-tier table. `error-handling`, `observability`, and any other
+module that notices a log call writing PII/secrets must **defer**: they may mention it in prose but
+**must NOT add a `findings[]` row** for it — they cross-reference this module's finding `id`
+(`input-data-safety-f1-…` / `input-data-safety-f2-…`) instead.
+- **Boundary with `secrets` (the one overlap to route correctly):** §2.F covers the *log-sink act* —
+  a runtime `logger.*`/`console.*` call writing a sensitive value. A **hardcoded credential in
+  tracked source** (a literal key/token/conn-string committed to a file) is owned by `secrets`, not
+  here — do not emit an F finding for it; defer to the `secrets` finding `id`. F1 fires only when the
+  sensitive material reaches the value *through a log call* (`logger.info(req.headers.authorization)`,
+  `console.log(user.apiKey)`), i.e. the leak is the logging, not the literal.
+
+**Schema is closed (SKILL.md Step 7).** A `findings[]` object has exactly
+`id / severity / confidence / evidence / rule / fix` — nothing else. This module's pattern tags
+(`provable` / `needs-check` / `exoneration`) are **not** emitted fields: `provable` → `confidence:
+confirmed`, `needs-check` → `confidence: needs-check`, `exoneration` rows never produce a finding.
+Never emit a `status` on a finding, never add an "explanation" field — fold all of it into
+`evidence` / `fix` / `rule`.
+
 ---
 
 ## 1. Applies when
@@ -133,11 +153,19 @@ var alone.
 
 | # | Pattern | Tag | Fire when | Exonerate when |
 | --- | --- | --- | --- | --- |
-| D1 | Mass assignment | `needs-check` | whole request object sets write fields wholesale: `create({...req.body})`, `Object.assign(model, req.body)`, `Model(**request.json())` | explicit field pick / allowlist / DTO before write |
+| D1 | Mass assignment (non-privilege fields) | `needs-check` | whole request object sets ordinary write fields wholesale: `create({...req.body})`, `Object.assign(model, req.body)`, `Model(**request.json())` — **see ownership note: privilege-field mass-assignment is auth's** | explicit field pick / allowlist / DTO before write |
 | D2 | Type/shape-unsafe sink | `needs-check` | numeric/enum/length-bounded/format field taken as free text into a downstream that assumes its shape | validator (zod/pydantic/joi/yup/express-validator/class-validator) or explicit type/length/format guard |
-| D3 | Auth/role/price field | `needs-check` | `role`/`isAdmin`/`price`/`amount`/`tenant` set from the request with no server-side authority | server derives these; field rejected/ignored from the body |
+| D3 | Authoritative business field (`price`/`amount`/discount) | `needs-check` | a value the server should be authoritative for (`price`/`amount`/`discount`/`total`) is taken from the request with no server-side recompute — **NOT `role`/`isAdmin`/`tenant`, which are auth's (see note)** | server derives/recomputes these; field rejected/ignored from the body |
 
-D applies to **mutation endpoints** + these three consequence classes only. Capped at minor at
+**Ownership note (resolves the auth F5 ↔ input-data-safety overlap):** mass-assignment of a
+**privilege/authz field** (`role`, `is_admin`, `isAdmin`, `is_superuser`, `tenant`/tenant-scoping)
+is a **privilege-escalation** fact owned by **`auth` (F5)** — do NOT emit a `findings[]` row here
+for it; cross-reference auth's F5 finding `id`. This module owns only non-privilege over-posting
+(D1) and authoritative *business* fields like price/amount (D3). If `create({...req.body})` spreads
+into a row that has BOTH ordinary and privilege columns, auth F5 owns the verdict-contributing
+finding; D1 may note the over-posting in prose but does not emit a separate row.
+
+D applies to **mutation endpoints** + these consequence classes only. Capped at minor at
 Launch-ready. `needs-check` (validation may live in dynamic middleware/helper).
 
 ### E. No rate limiting — `needs-check` (absence check; never a silent hard-cap)
@@ -153,6 +181,15 @@ before limiter), route exclusions, spoofable keys (`X-Forwarded-For` w/o trusted
 in-memory stores. Present-but-unconfirmable → still `needs-check`. Negative signal: limiter on the
 route, OR a platform limiter in deploy config (Vercel/Cloudflare). `needs-check` (limiter may be at
 the edge, outside the repo).
+
+**Evidence form for E (absence-of-limiter has no offending line).** E findings assert a *missing*
+control, so the anchor is the **handler being protected**, not an absent limiter line: cite the
+auth/OTP/payment handler's `file:line` as the anchor, and put the absence + searched scope in the
+description, e.g. `auth.js:15 — POST /login has no rate limiter wired (searched: repo middleware +
+deploy edge config)`. When the route exists but the limiter is *purely* off-repo (only an edge
+limiter could exist and no repo signal at all), use the out-of-repo sentinel:
+`repo:0 — out-of-repo verification required: rate limit on auth/OTP/payment routes (Vercel/Cloudflare edge)`.
+One anchor per route so re-runs are deterministic.
 
 ### F. PII in plaintext logs — SPLIT F1 / F2 (do NOT run Luhn/SSN regex over source code)
 
@@ -182,9 +219,9 @@ pseudonymization or an explicit logging policy before exonerating.
 | G1 Path traversal — user path to fs/sendFile, no containment (`provable`) | minor | serious | serious |
 | B reflected / limited XSS — user data into HTML/DOM sink (`provable`) | minor | serious | serious |
 | B stored XSS reaching admin / payment / authenticated session (`provable`) | minor | serious | **fatal** *(account-compromise)* |
-| F1 PII (named field / raw req body) to a log sink (`provable`) | minor | serious | serious *(cap; fatal only if prod plaintext exposure independently confirmed)* |
+| F1 PII (named field / raw req body) to a log sink (`provable`) | minor | serious | serious |
 | F2 Log of an unresolved object — verify PII (`needs-check`) | minor | minor | serious |
-| D1–D3 missing validation: mass-assign / type-unsafe / auth-role-price (`needs-check`) | minor | minor | serious |
+| D1–D3 missing validation: non-privilege mass-assign / type-unsafe / authoritative price-amount (`needs-check`) — privilege fields (role/is_admin/tenant) → auth F5 | minor | minor | serious |
 | E1 no rate limiting on auth/login/reset, none in repo or edge (`needs-check`) | N-A | serious | serious |
 | E2 no rate limiting on OTP/SMS/payment-send — toll-fraud (`needs-check`) | N-A | serious | serious |
 | E3 no rate limiting on a general read endpoint (`needs-check`) | N-A | minor | serious |
@@ -250,12 +287,47 @@ value. Confidence is **not** a blanket per-section tag:
 - `confirmed` only when source→sink→no-sanitizer is fully visible: A/A′, B, C, G/H, **F1**.
 - `needs-check` for D, E, **F2**, and any A–H case crossing an unresolved boundary.
 
+**Exactly one `confidence` per finding (SKILL.md Step 5).** A finding carries a single enum — never
+"confirmed; runtime needs-check". The classic temptation here is **F1**: "raw req.body reaches
+`console.log`" is `confirmed` (the leak is visible), while "and it runs in prod with plaintext
+retention" is unverifiable. Set `confidence: confirmed` to the **verdict-relevant claim** (the leak)
+and keep the rider in the evidence text (`"…; prod execution / plaintext retention unverified"`) —
+the severity table already caps F1 at serious for exactly this reason, so no second confidence is
+needed. Only split into two findings if the confirmed core and the rider are *independently
+actionable* (they are not, for F).
+
+**Deterministic `id` + canonical `rule` (SKILL.md Step 5).** `id =
+"input-data-safety-<check>-<normalized-anchor>"` (anchor = evidence `path:line`, non-alphanumerics →
+`_`, e.g. `input-data-safety-a1-app_py_88`, `input-data-safety-e1-repo_0`). The `rule` is the exact
+canonical one-liner below for the finding type — same type ⇒ byte-identical `rule` across runs:
+
+| check | `rule` (canonical one-liner) |
+| --- | --- |
+| A | `Never build SQL by interpolating untrusted input — bind values as separate parameters` |
+| A′ | `Never pass a raw request object as a NoSQL filter — extract and cast each field` |
+| B | `Never write untrusted/stored data to an HTML/DOM sink without context-correct encoding` |
+| C1–C4 | `Never pass untrusted data into a shell/exec command string — use an arg-array, shell off` |
+| C5 | `Never evaluate untrusted data as code — use a typed parser or lookup table` |
+| G1 | `Never open a request-derived path without normalize-and-contain to a base directory` |
+| H1 | `Never make outbound requests to a user-controlled host without an allowlist + private-range block` |
+| D | `Never write request fields wholesale — allowlist write fields and derive price/amount server-side (role/privilege fields are auth F5's, not this rule)` |
+| E | `Never expose auth/OTP/payment endpoints without a rate limiter (per-IP + per-account + global)` |
+| F1 | `Never log raw request bodies, user objects, or named sensitive fields — log opaque ids only` |
+| F2 | `Verify a logged object carries no PII before shipping; redact or log an id instead` |
+
+**Absence / out-of-repo evidence uses a deterministic sentinel, never pathless free text:**
+- a missing in-repo control anchored to the protected handler: cite that handler's `path:line` with
+  the absence + searched scope in the description (E example below).
+- a fact verifiable only off-repo (edge limiter, prod log execution/retention): `repo:0 —
+  out-of-repo verification required: <what to check>`. One sentinel per anchor so re-runs match.
+
 Examples:
 - `app.py:88 — request.args id interpolated via %/f-string into cur.execute(), no separate-arg binding` · confirmed
 - `img.js:10→11 — req.query.target reaches fetch() with no host allowlist (SSRF)` · confirmed
-- `auth.js:16 — raw req.body (email + password) written to console.log` · confirmed
+- `auth.js:16 — raw req.body (email + password) written to console.log; prod execution / plaintext retention unverified` · confirmed
 - `svc.js:30 — logger.info(user): object PII content unresolved` · needs-check
-- `auth.js:15 — POST /login has no rate limiter wired; couldn't confirm an edge limiter` · needs-check
+- `auth.js:15 — POST /login has no rate limiter wired (searched: repo middleware + deploy edge config)` · needs-check
+- `repo:0 — out-of-repo verification required: rate limit on OTP/payment send routes (edge limiter)` · needs-check
 
 **Fix (one line, at the user's communication level from Q5):**
 
@@ -269,9 +341,11 @@ Examples:
 | Path traversal (G) | "The user controls which file gets opened — they can use `../` to reach files they shouldn't. Lock it to one folder." | "`path.resolve` + assert `startsWith(BASE)`, or `basename()`/name-allowlist before the fs/sendFile call." |
 | XSS (B) | "This drops user text directly into the page, so someone could inject a script in your visitors' browsers. Encode it for where it's used." | "Context-appropriate encoding/removal: DOMPurify for HTML-body; scheme allowlist for `href`/`src`; leave framework autoescaping on; drop `\|safe`/`mark_safe`/`{@html}`. DOMPurify is NOT universal — wrong for URL/JS/CSS/attribute contexts." |
 | PII in logs (F1/F2) | "Your logs may record people's emails/passwords in plain text — anyone who can see the logs sees those. Stop logging the raw request; log an ID instead." | "Redact the exact sink (a logger config can miss `console.log`/child loggers); never log `req.body`/`user` wholesale; F2: confirm the object isn't PII." |
-| Missing validation (D) | "This endpoint trusts whatever is sent for fields that matter (like price or role). Add a check so only allowed values get through." | "Allowlist write fields (no `{...req.body}` mass-assign); derive role/price server-side; add a zod/pydantic schema, reject on parse failure." |
+| Missing validation (D) | "This endpoint trusts whatever is sent for fields that matter (like price or amount). Add a check so only allowed values get through." | "Allowlist write fields (no `{...req.body}` mass-assign); derive price/amount server-side; add a zod/pydantic schema, reject on parse failure. (Privilege fields like role/is_admin are covered by the auth module.)" |
 | No rate limiting (E) | "Anyone can hit this login/OTP/payment endpoint as fast as they want — brute-force or run up your SMS bill. Add limits per user and per IP." | "Mount express-rate-limit/slowapi on auth+OTP+payment routes (or an edge limiter); OTP/SMS needs per-IP **and** per-account **and** global send caps; verify the limiter actually covers the route (order, key, store)." |
 
 The emit gate is structural (source→sink→no-sanitizer), not a numeric float — so two runs of the
 same repo yield the same verdict. Inline suppression directives near a sink are reported as an extra
 "verify intentional" signal, never as a clear.
+
+---

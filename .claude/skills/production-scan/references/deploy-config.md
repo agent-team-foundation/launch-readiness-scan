@@ -14,6 +14,19 @@ connection strings, tracked `.env` with live keys, tfstate/`.npmrc` with tokens)
 owns hardcoded non-secret **config** and structural deploy defects only. When a value looks
 credential-bearing, note "looks credential-bearing → see secrets findings" and do not duplicate.
 
+**Facts this vertical CANONICALLY OWNS (SKILL.md §"Cross-module ownership matrix").** This module is
+the sole verdict-contributing emitter for each of these — any other module (`auth`, `secrets`, etc.)
+that detects the same fact **cross-references this module's finding `id` and does NOT add its own
+`findings[]` row**, so the summary and verdict never double-count:
+- **CORS** (`Access-Control-Allow-Origin`, reflected origin, credentialed `*`) — §E, IDs `DC-CORS-*`.
+- **Debug / verbose mode in prod** (interactive debugger, `DEBUG=True`, default-True env branch,
+  verbose log level) — §A + §D, IDs `DC-DEBUG` / `DC-LOGLEVEL`.
+- **Production source maps** (readable source shipped to browsers by config flag) — §D, `DC-SOURCEMAP`.
+- **Security headers** (CSP, HSTS, `X-Frame-Options`, `nosniff`, `Referrer-Policy`) — §F, `DC-HEADERS`.
+
+When this module emits any of the above, its **severity table (§3) is the single authority**;
+other modules defer to the value here even if they would have scored it differently.
+
 **One canonical check ID per underlying fact** — a single fact never produces two rows (so the
 deterministic verdict function has no ambiguity). Run every mechanical step the same way twice
 (Grep/Glob/Read regex + the entrypoint resolution below) so two runs of the same repo agree.
@@ -210,10 +223,14 @@ Two finding types — NOT the same risk:
   `Access-Control-Allow-Origin: <echo of request Origin>` + `Allow-Credentials: true`. Also flag
   the unsafe-allowlist shapes: `null` origin allowed, regex `.*`, suffix/substring origin checks
   (`origin.endsWith('example.com')` matches `evil-example.com`).
-- **NOT a finding (calibration correction):** `origin: "*"` **with** `credentials: true` is
-  **browser-rejected and INERT** — every browser refuses to send credentials when ACAO is literal
-  `*`, so the request fails CORS. Downgrade literal-`*`+credentials to **minor** (broken config,
-  not exploitable) and never call it "the worst CORS shape."
+- **Credentialed literal-`*` — owned value is `minor` (reconciled, not a judgement call):**
+  `origin: "*"` **with** `credentials: true` is **browser-rejected and INERT** — every browser
+  refuses to send credentials when ACAO is literal `*`, so the request fails CORS. It is a real
+  misconfig (a broken-config defect), but **not exploitable**. This vertical is the canonical CORS
+  owner, so the **authoritative severity for this shape is `minor`** at every tier — if `auth` or
+  another module scored it `serious`, **this module's `minor` wins** and that module must
+  cross-reference this `DC-CORS-CREDS` finding rather than emit its own. Never call it "the worst
+  CORS shape." (Contrast `DC-CORS-CREDS` reflected-origin + credentials, which IS serious-provable.)
 - **`needs-check`** (`DC-CORS-CREDS`) — origin from an env var / allowlist function whose contents
   are external: "allowlist is dynamic — verify it isn't reflecting/`*` in prod."
 - Validate **effective config across app and gateway** (a manifest-level / API-gateway CORS counts
@@ -347,12 +364,16 @@ runtime/dashboard/edge/topology-dependent. Cite CWE/Bandit ids only as **exact-m
 labels** (e.g. "(B201/CWE-94 semantics)"), never as broader authority; the local `DC-*` id is the
 primary key.
 
-**Absence-evidence schema:** an absence finding (`DC-HEADERS`, `DC-ENVSPLIT`, `DC-BUILD`,
-`DC-IMAGE-ROOT`) has no offending line. Cite the **anchor file** with no line number and name the
-searched scope: `"<anchor> (searched: <scope>) — <what was absent>"`. Anchor = the
-server-init/app-root file for code findings, the Dockerfile for image findings, the deploy
-manifest for header/build findings. Emit **one absence finding per anchor** (a monorepo with two
-Express apps lacking headers → two findings) so re-runs are deterministic. **Never fabricate `:1`.**
+**Absence-evidence schema (SKILL.md §"Absence / out-of-repo findings" sentinel — verbatim):** an
+absence finding (`DC-HEADERS`, `DC-ENVSPLIT`, `DC-BUILD`, `DC-IMAGE-ROOT`) has no offending line, so
+it uses the deterministic `:0` sentinel — **never a pathless free-text string, never a fabricated
+`:1`**:
+- absent in-repo signal: `"<anchor>:0 — <what was absent> (searched: <scope>)"`.
+- fact verifiable only off-repo: `"repo:0 — out-of-repo verification required: <what to check>"`.
+
+Anchor = the server-init/app-root file for code findings, the Dockerfile for image findings, the
+deploy manifest for header/build findings. Emit **one absence finding per anchor** (a monorepo with
+two Express apps lacking headers → two findings) so re-runs are deterministic.
 
 | Finding (check ID) | Evidence example | Fix — senior | Fix — non-technical |
 | --- | --- | --- | --- |
@@ -361,19 +382,19 @@ Express apps lacking headers → two findings) so re-runs are deterministic. **N
 | Debug from env file / not entrypoint (`DC-DEBUG`) | `.env.development:1 — FLASK_DEBUG=1 in committed dev env; confirm prod override` · needs-check | Confirm the prod platform sets `FLASK_DEBUG=0`/`DEBUG=False`; don't rely on a committed dotenv. | This looks like a dev setting — double-check your production host turns debug off. |
 | Committed env-specific config (`DC-ENVSPLIT-LITERAL`) | `config.py:8 — prod DB host hardcoded, no env read in a server app` · confirmed | Introduce an env-keyed config layer; read environment-specific values from the platform. | Your settings are baked into the code instead of read from your host — add a production-vs-development switch. |
 | Tracked `.env` config (`DC-ENV-COMMITTED`) | `.env:3 — committed environment-specific config value; not templated` · confirmed | Add `.env.example`, gitignore `.env`, load real values from the platform. (Secret values → secrets module.) | Don't ship your real settings file — keep a blank template and put live values in your host. |
-| `process.env` not found (`DC-ENVSPLIT`) | `src/server.ts (searched: src/**) — no env-based config found` · needs-check | Verify the platform injects config; centralize env reads. | Couldn't find environment-based settings — fine if your host injects them; double-check. |
+| `process.env` not found (`DC-ENVSPLIT`) | `src/server.ts:0 — no env-based config found (searched: src/**)` · needs-check | Verify the platform injects config; centralize env reads. | Couldn't find environment-based settings — fine if your host injects them; double-check. |
 | Hardcoded path (`DC-HARDCODE-PATH`) | `pipeline.py:7 — absolute dev path /Users/me/data hardcoded` · confirmed | Read paths from env/config; no machine-specific absolute paths in source. | You've got a path to your own laptop baked in — it won't exist on the server. Read it from a setting. |
 | Hardcoded host, ungated (`DC-HARDCODE-HOST`) | `api.ts:7 — http://localhost:3000 as sole API base (no env fallback)` · needs-check | Move to env-derived config; keep the literal only as an env-gated fallback. | A "localhost" address is hardwired in — it won't work once deployed. Read it from a setting. |
 | Dev server as entrypoint (`DC-DEVSERVER`) | `Dockerfile:18 — CMD npm start → next dev (dev server in prod image)` · confirmed | Use `build` then `start`/`next start`; set `NODE_ENV=production`. | Your deploy runs the *development* server — switch it to the built/production command. |
-| `NODE_ENV` not production (`DC-NODEENV`) | `Dockerfile (searched: Dockerfile) — no ENV NODE_ENV=production` · needs-check | Most hosts default to production; set `ENV NODE_ENV=production` explicitly if yours doesn't. | Probably fine — most hosts run production by default; confirm yours does. |
+| `NODE_ENV` not production (`DC-NODEENV`) | `Dockerfile:0 — no ENV NODE_ENV=production (searched: Dockerfile)` · needs-check | Most hosts default to production; set `ENV NODE_ENV=production` explicitly if yours doesn't. | Probably fine — most hosts run production by default; confirm yours does. |
 | Build step missing (`DC-BUILD`) | `package.json:6 — TS/bundler present but no build script` · needs-check | Add a `build` step or confirm the host builds; verify the prod artifact. | Looks like the build step is missing — fine if your host builds for you; double-check. |
-| Image runs as root (`DC-IMAGE-ROOT`) | `Dockerfile (searched: Dockerfile) — no USER directive; container runs as root` · confirmed | Add a non-root `USER`; set k8s `runAsNonRoot`. | Your container runs as the all-powerful "root" user — add a normal user so a break-in is contained. |
+| Image runs as root (`DC-IMAGE-ROOT`) | `Dockerfile:0 — no USER directive; container runs as root (searched: Dockerfile)` · confirmed | Add a non-root `USER`; set k8s `runAsNonRoot`. | Your container runs as the all-powerful "root" user — add a normal user so a break-in is contained. |
 | Unpinned base image (`DC-IMAGE-TAG`) | `Dockerfile:1 — FROM node:latest (unpinned)` · needs-check | Pin to a digest or explicit version for reproducibility. | Pin your base image to a fixed version so builds don't change under you. |
 | Source maps in prod (`DC-SOURCEMAP`) | `next.config.js:4 — productionBrowserSourceMaps: true` · confirmed | Disable prod source maps unless intentionally publishing them. | Your readable source code is shipped to browsers — turn off production source maps. |
 | Verbose log level (`DC-LOGLEVEL`) | `logging.py:3 — logging.basicConfig(level=logging.DEBUG)` · confirmed | Default to INFO/WARN in prod; drive level from env. | Logs are set to the noisiest level — set them to normal for production. |
 | CORS reflected + credentials (`DC-CORS-CREDS`) | `server.js:9 — cors({origin:true, credentials:true}) reflects origin (CWE-942)` · confirmed | Set an explicit origin allowlist; never reflect origin with credentials; no suffix/substring matching. | Any website can talk to your API as your logged-in users — lock it to your own domain(s). |
 | CORS public, no creds (`DC-CORS-PUBLIC`) | `server.js:9 — cors() wildcard, no credentials (public API)` · needs-check | Fine if the API is intentionally public; restrict if responses are sensitive. | Your API is open to all sites — fine if it's meant to be public; lock it down if it isn't. |
-| Missing headers (`DC-HEADERS`) | `server.js (searched: app source) — no effective helmet()/CSP/HSTS` · needs-check | Register `helmet()` **before** routes / framework secure-defaults; verify the edge isn't already setting them. | No standard browser-safety headers found in your code — verify your host/CDN adds them, or add them. |
+| Missing headers (`DC-HEADERS`) | `server.js:0 — no effective helmet()/CSP/HSTS (searched: app source)` · needs-check | Register `helmet()` **before** routes / framework secure-defaults; verify the edge isn't already setting them. | No standard browser-safety headers found in your code — verify your host/CDN adds them, or add them. |
 
 Rules carried from the meta design:
 - A finding may be `fatal` (and hard-cap the verdict) **only if `confirmed` AND reachable from the
