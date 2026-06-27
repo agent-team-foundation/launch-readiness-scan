@@ -1,0 +1,10 @@
+# Scan artifacts — the scanner writes reports here when run against a repo.
+# Bounded evidence only, but keep them out of version control by default
+# (per the artifact-output rule in docs/DESIGN.md).
+.production-scan/
+
+# OS / editor cruft
+.DS_Store
+*.swp
+.idea/
+.vscode/
