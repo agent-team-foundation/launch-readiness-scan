@@ -1,0 +1,250 @@
+# Secrets & credentials (`key: secrets`)
+
+Evidence shape (pinned in SKILL.md, used verbatim): `"<path>:<line> — <one-line description>"`
+plus `confidence: confirmed | needs-check`. **Never put a raw secret in evidence** — truncate to
+prefix + `…` (`sk_live_51H…`); for connection strings cite scheme + host only, never the password.
+
+**Provable vs. not.** A live-prefixed, entropy-passing value in a tracked file proves the
+credential material is **exposed in the repo** → `fatal`-eligible (`confidence: confirmed` for the
+exposure). It does NOT prove the credential is currently **valid / unrotated**, that the repo was
+**pushed**, or how much access it **grants** (IAM / RLS / grants govern that) — qualify those as
+`needs-check` in the description. Never write "confirmed full breach."
+
+Run every mechanical step with a **deterministic command** (regex, the entropy script below,
+`git` plumbing, `base64 -d`) so two runs of the same repo yield the same findings.
+
+---
+
+## 1. Applies when
+
+**Always applies** — every repo can leak a secret. No whole-vertical N/A.
+
+Per-step "cannot inspect" wording:
+- Empty / unreadable repo (no readable source): emit ONE vertical-level note `"Secrets scan
+  limited — no readable source files (<reason>)"`, status `pass`, zero findings. (Do NOT emit
+  per-finding `needs-check` — there are no findings.)
+- Not a git repo: `History scan N/A — not a git repository (cannot inspect history).` Still run
+  the working-tree scan.
+- Binary-only / files too large: scan what's readable; add coverage caveat `"Secrets scan partial
+  — <N> files skipped (binary/too large)"`.
+
+## 2. What to look for
+
+Mirror gitleaks correctly: there is **no global keyword pre-pass**. Prefix anchors run against ALL
+non-excluded files; the keyword filter is per-rule and gates only the generic entropy path.
+
+### Stage 1 — provider-prefix anchors (`provable`, NO keyword gate, run on all non-excluded files)
+
+Each anchor is a concrete regex (prefix + charset + length + `\b`). Underscore (`sk_`, Stripe) ≠
+hyphen (`sk-`, OpenAI). Stage 1 hits **skip the entropy gate** — the prefix is the confidence.
+
+| Provider | Regex | Route |
+| --- | --- | --- |
+| Connection string w/ inline creds | `\b(postgres(?:ql)?\|mongodb(?:\+srv)?\|redis\|rediss\|amqp\|mysql)://[^:/@\s]+:[^@\s]+@` | provable, high |
+| AWS access-key ID | `\b(AKIA\|ASIA)[0-9A-Z]{16}\b` | ID only → needs-check; +paired secret → provable |
+| AWS secret key | `(?i)aws.{0,20}?(secret\|access).{0,20}?['"][0-9A-Za-z/+]{40}['"]` near an AKIA/ASIA id or `aws_secret_access_key` | provable when paired |
+| Stripe secret | `\b(sk\|rk)_live_[0-9A-Za-z]{20,}` (high) · `\b(sk\|rk)_test_[0-9A-Za-z]{20,}` (real test key) | live vs test split |
+| Stripe publishable | `\bpk_(live\|test)_[0-9A-Za-z]{20,}` | public → minor |
+| Stripe webhook | `\bwhsec_[0-9A-Za-z]{20,}` | provable, high |
+| GitHub | `\bghp_[0-9A-Za-z]{36}\b` · `gho_`·`ghu_`·`ghs_`·`ghr_` · `github_pat_[0-9A-Za-z_]{22,}` | provable, high |
+| GitLab | `\bglpat-[0-9A-Za-z_\-]{20,}` | provable, high |
+| Slack | `\bxox[bpars]-[0-9A-Za-z-]{10,}` · app-level `\bxapp-[0-9]-[A-Za-z0-9-]{20,}` | provable, high |
+| Google API key | `\bAIza[0-9A-Za-z_\-]{35}\b` | **needs-check** (often client-visible) |
+| Google OAuth | `GOCSPX-[0-9A-Za-z_\-]{20,}` · `\bya29\.[0-9A-Za-z_\-]+` | provable, high |
+| OpenAI | `\bsk-[A-Za-z0-9]{20,}` · `\bsk-proj-[A-Za-z0-9_\-]{20,}` | provable, high |
+| Anthropic | `\bsk-ant-[A-Za-z0-9_\-]{90,}` | provable, high |
+| Supabase new (2025) | `\bsb_secret_[0-9A-Za-z]{20,}` (service-equiv) · `\bsb_publishable_[0-9A-Za-z]{20,}` (public) | `sb_secret_`=provable-fatal NO decode; `sb_publishable_`→Stage 4 |
+| Supabase legacy | `\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+` | decode → Stage 3 |
+| Twilio | `\bAC[0-9a-f]{32}\b` (SID) · `\bSK[0-9a-f]{32}\b` · auth token `(?i)twilio.{0,20}?auth.?token.{0,20}?['"][0-9a-f]{32}['"]` | provable when value present |
+| SendGrid | `\bSG\.[A-Za-z0-9_\-]{22}\.[A-Za-z0-9_\-]{43}\b` | provable, high |
+| npm | `\bnpm_[0-9A-Za-z]{36}\b` | provable, high |
+| PyPI | `\bpypi-AgEIcHlwaS5vcmc[0-9A-Za-z_\-]{50,}` | provable, high |
+| Mailgun / Postmark | `\bkey-[0-9a-f]{32}\b` · Postmark server-token UUID near `postmark` | provable when value present |
+| Private keys | `-----BEGIN (RSA \|EC \|OPENSSH \|PGP \|DSA )?PRIVATE KEY-----` | provable, high |
+| JWT `Bearer` / session | `(?i)authorization:\s*bearer\s+eyJ[A-Za-z0-9_\-]+\.` | decode + classify → needs-check |
+
+Treat this as the mainstream rule set; if a value matches a recognized gitleaks/trufflehog rule,
+apply it the same way (prefix + charset + length + per-rule entropy). `.npmrc` `_authToken=`,
+Docker `auth`, kubeconfig `token:`, Azure conn strings are caught by the connection-string / Bearer
+/ Stage 2 rules.
+
+### Stage 2 — generic high-entropy assignment (`needs-check`, keyword-gated, capped serious)
+
+Regex: `(?i)(api[_-]?key|secret|token|password|passwd|pwd|auth|credential)\s*[:=]\s*['"]?([^'"\s]{8,})['"]?`
+(8-char floor; matches unquoted/env/YAML scalars; apply the name→value rule to YAML block scalars,
+template literals, and `"""…"""` too). Then gate the value:
+
+Compute entropy deterministically (do not eyeball):
+```bash
+python3 -c 'import sys,math,collections as c;s=sys.argv[1];n=len(s) or 1;\
+print(round(-sum((v/n)*math.log2(v/n) for v in c.Counter(s).values()),2))' "<value>"
+```
+- Keep if entropy is in a token-shaped range (~≥3.5) AND it is not a UUID, a standard hex hash
+  (32/40/64), a stopword/placeholder, or ordinary prose/identifier.
+- **Non-entropy password path:** a short low-diversity value on a `password|passwd|pwd` name
+  (e.g. `hunter2`) is still a finding (`needs-check`/serious) despite low entropy.
+- Stage 2 hits are **always `needs-check`, capped `serious`** — entropy + a name proves *suspicion*,
+  not secrecy or access.
+
+### Stage 3 — decode-and-reason (service/admin vs public)
+
+Decode is bounded (see "Decode bounds"). JWT payload is the one mandatory decode.
+- `sb_secret_` → service-equivalent, **provable-fatal, no decode**.
+- Legacy JWT (`eyJ…`): `base64 -d` the payload, read `role`. `service_role` = high; `anon` →
+  Stage 4. Decoding proves shape/intent, NOT signature validity/expiry/project binding → live
+  validity stays `needs-check`.
+- Firebase Admin SDK JSON: `"type":"service_account"` **and** `"private_key"` → exposed server
+  admin material (report exposure; do NOT claim full breach — IAM may restrict). ≠ Firebase web
+  config (Stage 4).
+
+### Stage 4 — cross-file semantic (the headline; mutually-exclusive outcomes)
+
+Public client key alone is a false positive. Pair it with the rule files:
+
+| Outcome | Condition (in repo) | Class |
+| --- | --- | --- |
+| Confirmed permissive | public key + rule file grants open access | **provable**, fatal-eligible at Launch-ready+ |
+| Unknown | public key + no rule file in repo | **needs-check**, capped serious |
+| Confirmed restrictive | public key + rules restrict access | not a finding (note as checked) |
+
+Parse per backend, syntax-aware:
+- **Supabase RLS** (`supabase/migrations/*.sql`, `*.policy.sql`): permissive = `using (true)` /
+  `with check (true)` / `disable row level security`. Honor role + command + table + migration
+  order (a later migration may re-enable; `for select` public-read ≠ open write). No RLS for a
+  table + `anon` key = **potential anonymous access** (grants/ownership still govern), `needs-check`.
+- **Firestore** (`firestore.rules`): parse `allow <ops>: if <cond>` per path; `if true` = open.
+- **Realtime DB** (`database.rules.json`): `".read": true` / `".write": true` (distinct syntax).
+- **Cloud Storage** (`storage.rules`): `allow … : if true`.
+
+### Stage 5 — `.env` exposure & hygiene (git plumbing, not globbing)
+
+- Tracked `.env`: `git ls-files | grep -E '(^|/)\.env'`. If tracked, **inspect contents** with
+  Stage 1/2; severity derives from contents (live key inside = high; placeholder-only = minor).
+  Cite the offending line, not file presence.
+- `.gitignore` hygiene: `git check-ignore .env`. `.env*` not ignored but nothing tracked =
+  preventive hygiene (`minor`), never fatal.
+
+### Stage 6 — git-history scan (separate pass; redact)
+
+Apply the SAME detectors (Stage 1 + Stage 2 + connection-string) to history, not a per-prefix
+pickaxe:
+- `git log -p --all --full-history` → pipe into a local redacting scan (same detector commands).
+  **No `| head`** (truncates before the matching commit). Belt-and-suspenders:
+  `git log -p --all --full-history -- '.env*'`.
+- Run detection locally; pass only fingerprint + location + sha onward — never the raw value into
+  evidence/transcript.
+- History presence = `confirmed` exposure; current validity = `needs-check` unless current reuse in
+  HEAD is also shown.
+
+### Verification & scope controls
+
+- **Downgrade/drop placeholders:** `example`, `test`, `sample`, `your_`, `changeme`, `dummy`,
+  `xxxxx`, `placeholder`, `localhost`, `endpoint`, `client`, `AKIAIOSFODNN7EXAMPLE`. A prefix or
+  `.env` path alone is NOT evidence — inspect the matched value.
+- **Test / fixtures / mocks / `.example` / `.sample`:** still run Stage 1 prefix rules here, emit at
+  reduced/`needs-check` severity ("live-looking key in an example file — verify it isn't real").
+  Suppress only Stage 2 here. A `sk_live_`/`sb_secret_` in `.env.example` must NOT be dropped.
+- **`dist/`, `build/`, vendored, `*.min.js`:** run Stage 1 high-confidence rules (deployed
+  artifacts — a key bundled into shipped JS is exposed); suppress only Stage 2.
+- **Lockfiles:** skip Stage 2; still run connection-string + `_authToken` rules.
+- **Allow-comments** (`# gitleaks:allow`, `// pragma: allowlist secret`): rule-specific only; still
+  report live-prefixed material as "suppressed by allow-comment — verify" (`needs-check`).
+- **Decode bounds:** at most ONE layer, only for valid base64/hex/percent-encoded values in a
+  secret-named/keyword-gated context; JWT payload is the one mandatory decode; no recursive decode
+  of arbitrary high-entropy strings.
+
+## 3. Per-tier severity table
+
+| Finding | Hobby / Demo | Launch-ready | Scale / Commercial | Confidence |
+| --- | --- | --- | --- | --- |
+| Live service/admin credential material in tracked source (paired AWS secret, Stripe `sk_live_`/`whsec_`, GitHub/GitLab/npm/PyPI/Slack token, OpenAI/Anthropic, Google OAuth/`ya29.`, Twilio/SendGrid value, Supabase `sb_secret_`/`service_role` JWT, Firebase Admin `private_key`, `BEGIN … PRIVATE KEY`, connection string w/ inline password) | fatal | fatal | fatal | confirmed (exposure); validity needs-check |
+| Same credential found in git **history** (deleted from HEAD) | fatal | fatal | fatal | confirmed (presence); validity needs-check |
+| Tracked `.env` whose **contents** include a live-prefixed/entropy-passing key | serious | fatal | fatal | confirmed |
+| Tracked `.env` placeholder-only, OR `.env*` missing from `.gitignore` (none tracked) | minor | minor | minor | confirmed (hygiene) |
+| Generic high-entropy secret in tracked source (no live prefix, not a stopword) | minor | serious | serious | needs-check |
+| Public client key + **permissive rule file confirmed in repo** (`using (true)`, `allow …: if true`, `".write": true`, RLS disabled) | serious | fatal | fatal | confirmed (open store); prod-use needs-check |
+| Public client key + **NO rule file in repo** (rules may be dashboard-side) | minor | serious | serious | needs-check |
+| AWS access-key **ID alone** (no paired secret) | minor | serious | serious | needs-check |
+| Google `AIza…` browser key (no server-side use / unsafe restriction established) | minor | minor | serious | needs-check |
+| Real `sk_test_`/`rk_test_` test key (live test-mode access) | minor | minor | minor | confirmed |
+| Synthetic placeholder / `EXAMPLE` / `dummy` / `your_…` | minor | minor | minor | confirmed |
+| Public client key alone, confirmed-restrictive or no permissive config | N-A | N-A | N-A | — |
+
+Tier rule (`references/tiers.md`): highest tier any answer implies; **detected reality upgrades the
+tier — only on real (non-dead) usage** of a live credential / a real `users`+`password` table (a
+`sk_live_` in dead docs does NOT upgrade). An exposed service-equivalent key (`sb_secret_`,
+`service_role`, admin `private_key`) is `fatal` at every tier → verdict floor `Do not launch`.
+
+## 4. Calibrated examples
+
+**A — service-equivalent key, two formats → fatal at every tier**
+```ts
+// src/lib/supabase.ts:7  (tracked) — legacy JWT
+const supabase = createClient(URL, "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0...")
+// src/lib/supabase.ts:8  (tracked) — new 2025 format
+const admin = createClient(URL, "sb_secret_Xa9...")
+```
+JWT payload decodes to `{"role":"service_role"}`; `sb_secret_` is provable with no decode. →
+**fatal, confidence: confirmed (exposure)** every tier — bypasses RLS, exposed on push. Say
+"exposed credential material," not "confirmed breach." The `{"role":"anon"}` variant → Example C.
+
+**B — real `sk_test_` vs. placeholder → minor**
+```js
+// src/checkout.js:14
+const stripe = Stripe("sk_test_51HxampleAAAA...")
+```
+→ **minor, confirmed** every tier. A real `sk_test_` is a live test-mode key (separate it from a
+synthetic `your_stripe_key`) but neither is a breach — hygiene note only. `sk_live_` → fatal.
+
+**C — anon key + no RLS in repo → needs-check (the differentiator)**
+```ts
+// src/lib/supabase.ts:3
+const supabase = createClient(URL, "eyJ...role:anon...")   // public by design
+// supabase/migrations/*.sql — no RLS policy for any table; "row level security" = 0 hits
+```
+→ **serious, needs-check** at Launch-ready (minor at Hobby). Anon key is public by design; the
+finding is semantic — public key + no RLS = **potential anonymous access** (CVE-2025-48757), but
+grants/ownership govern it and rules may be dashboard-side → needs-check, capped serious. If a repo
+rule file instead held `allow read, write: if true` / `using (true)`, that is a **confirmed open
+data store** → fatal at Launch-ready+ (Stage 4 confirmed-permissive branch).
+
+## 5. Evidence + fix
+
+Pinned shape: `"<path>:<line> — <desc>"` + `confidence`. Never include raw values (prefix + `…`;
+conn strings = scheme + host only). History: `"git history (commit <sha>) — <desc> (current
+validity unverified)"`.
+
+Examples:
+- `src/lib/supabase.ts:7 — Supabase service_role key hardcoded (decoded role:service_role)` ·
+  `confidence: confirmed`
+- `src/lib/supabase.ts:8 — Supabase sb_secret_ service key hardcoded (no decode needed)` ·
+  `confidence: confirmed`
+- `config/db.ts:4 — Postgres connection string with inline password (postgres://…@db.host)` ·
+  `confidence: confirmed`
+- `.env:1 — tracked .env contains a live-prefixed key (sk_live_…)` · `confidence: confirmed`
+- `src/lib/supabase.ts:3 — anon key present; no RLS policy in repo (potential anon access)` ·
+  `confidence: needs-check`
+- `firestore.rules:5 — allow read, write: if true (confirmed open data store)` ·
+  `confidence: confirmed`
+
+Fixes (phrased at Q5 comm-level):
+- **Service/admin key (senior):** "Remove the hardcoded key; load from `process.env`. Rotate it now
+  (the committed value is burned). Purge from git history (`git filter-repo`/BFG) — deleting the
+  file doesn't unleak it."
+- **Service/admin key (non-technical):** "This is a master password to your whole backend, written
+  in your code. 1) In your dashboard, make a new key and delete this one. 2) Tell your AI tool:
+  'move this key into an environment variable and remove it from the code.' 3) Ask it to remove the
+  key from old versions (git history) too."
+- **Connection string w/ password:** "Your database URL has the password baked into it, in code.
+  Move the URL to an environment variable and change the database password — the old one is exposed."
+- **Committed `.env` (real key inside):** "`git rm --cached .env`, add `.env*` to `.gitignore`, and
+  rotate everything inside — a pushed `.env` is already leaked."
+- **`.env` hygiene only:** "Add `.env*` to `.gitignore` so you don't accidentally commit secrets
+  later. Nothing is leaked yet — this is prevention."
+- **Public key + no confirmable RLS (needs-check):** "Your Supabase `anon` key is meant to be
+  public — that's fine. The risk is whether Row Level Security is ON. I couldn't see your policies
+  in the code (they may be in the dashboard). Open Supabase → Authentication → Policies and confirm
+  every table has RLS on; without it, anyone with this key can read/write your whole database."
+- **Confirmed permissive rule in repo:** "Your rules file says `allow read, write: if true` — anyone
+  on the internet can read and write your database right now. Replace it with real access rules
+  (auth required) before launch."
