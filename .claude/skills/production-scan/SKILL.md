@@ -217,23 +217,42 @@ verdict by this table, **not by discretion**:
 ## Step 7 — Report shape & artifact output
 
 One scan produces **two renderings of one finding set**. The **JSON is the single
-source of truth**; the Markdown and the frontend card render from it — never
+source of truth**; the Markdown and the hosted card render from it — never
 re-derived independently.
 
-Write all three to the scanned repo under **`.production-scan/`** (timestamped so
-re-scans don't clobber):
-1. `.production-scan/<ISO-date>-scan-report.json` — the contract (schema below).
-2. `.production-scan/<ISO-date>-scan-report.md` — the human copy, rendered from the
-   JSON, following the report shape, phrased at `comm_level`. Also print this inline
-   as the turn output.
-3. `.production-scan/latest.json` — a copy of the newest JSON (for the fix flow,
-   re-scan diff, and "same calibration as last time?").
+**Output order: local file first, then publish.** The local JSON is the durable
+source of truth *and* the safety net — it is written before anything goes over the
+network, so a scan never loses output even if publishing fails.
+
+1. **Always write the local files first** (timestamped so re-scans don't clobber):
+   - `.production-scan/<ISO-date>-scan-report.json` — the contract (schema below).
+   - `.production-scan/latest.json` — a copy of the newest JSON (for the fix flow,
+     re-scan diff, and "same calibration as last time?").
+   - `.production-scan/<ISO-date>-scan-report.md` — the human copy, rendered from the
+     JSON, following the report shape, phrased at `comm_level`. Also print it inline.
+2. **Then publish** the JSON to the user's scan Worker:
+   `bin/scan-publish .production-scan/latest.json`. On success it prints a shareable
+   URL — `https://first-tree-scan.<subdomain>.workers.dev/r/<id>` — present this as
+   the primary output: *"Your report: <url> — anyone with this link can read it; the
+   id is unguessable. Each scan publishes a fresh link."*
+3. **If publish fails** (offline, no `wrangler` login, R2 not enabled, rate-limited,
+   no token), do **not** error out. Fall back to the local file with a clear message:
+   *"Couldn't publish a shareable link (<reason>). Your full report is saved at
+   `.production-scan/<file>` — open it directly, or re-run `bin/scan-publish` once
+   you're set up."* Surface the publish script's stderr so the user gets the
+   paste-to-agent fix prompt.
 
 **`.production-scan/` must be gitignored by default** (add it to `.gitignore`); it
 carries bounded evidence only — **never raw secret values or full file contents**.
-The user opts in to committing a report. Keeping timestamped JSON lets a later scan
-diff against the previous one ("fixed 2, 1 new since <date>"). The fix flow and
-re-scan read **only the JSON** — Markdown is a human-only leaf.
+The **published JSON is byte-identical to the local JSON**, so the same
+bounded-evidence guarantee covers the hosted copy. Keeping timestamped JSON lets a
+later scan diff against the previous one ("fixed 2, 1 new since <date>"). The fix
+flow and re-scan read **only the local JSON** — Markdown is a human-only leaf.
+
+**First-time publish setup** is one command: `bin/scan-publish --setup` (provisions
+the user's own R2 bucket + a tiny KV namespace for rate-limiting, generates +
+deploys the Worker, sets the upload token). It runs automatically on the first scan
+if no config exists. Reports live in the user's own Cloudflare account.
 
 ### `scan-report.json` schema (the contract)
 
@@ -275,9 +294,12 @@ card) reads these fields directly with no second classification pass.
 - `fail` — the vertical applied and produced **≥1 finding** of any severity.
 - `pass` — the vertical applied and produced **zero** findings.
 
-The frontend card is rendered by the existing landing-page UI from this JSON
-(`verdict`+`tier` → the headline band; `summary` → the dimension cards; `findings` →
-the must-fix rows) — the skill emits JSON, it does NOT generate HTML.
+The hosted card is served by the scan Worker (`/r/<id>`) from this JSON, not from any
+local UI: it fetches `/api/report/<id>.json` and renders client-side — `verdict`+`tier`
+→ the headline band; `summary` → the dimension cards; per-vertical `status` + `findings`
+→ the must-fix rows. The skill still emits **only JSON**; it does NOT generate HTML
+(the Worker owns rendering). All dynamic text is rendered via `textContent`, so bounded
+evidence can't inject.
 
 ### `scan-report.md` shape (rendered from the JSON, in order)
 
@@ -311,7 +333,8 @@ Each module's §5 already supplies both registers; pick by `comm_level`.
 After presenting the report, offer to fix the findings. **Fixing is a separate,
 user-initiated action** — never auto-applied by the scan. The fix flow reads
 `latest.json` (the contract), not the Markdown. A re-scan after fixing diffs against
-the previous JSON to show progress.
+the previous local JSON to show progress, and **re-publishes a fresh URL** (reports
+are immutable by id; the old link keeps working as a snapshot of the prior state).
 
 <!-- Review history (which reviewers ran, what they found, how it was resolved) lives in
 docs/REVIEWS.md — out of the runtime skill so it can't bias an executor. -->

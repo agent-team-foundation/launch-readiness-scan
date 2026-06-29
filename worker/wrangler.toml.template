@@ -1,0 +1,18 @@
+name = "first-tree-scan"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+# Stores published scan reports: reports/<id>/report.json
+[[r2_buckets]]
+binding = "REPORTS"
+bucket_name = "scan-reports"
+
+# Used ONLY by the per-IP write rate limiter on POST /api/report.
+# NOT a report index — reports are read by direct id from R2.
+[[kv_namespaces]]
+binding = "RL"
+id = "PLACEHOLDER_RL_KV_ID"
+
+# Secret: SCAN_UPLOAD_TOKEN — set via `wrangler secret put SCAN_UPLOAD_TOKEN`
+# (gates POST /api/report; only users who ran `bin/scan-publish --setup` have it).

@@ -85,6 +85,31 @@ description`), never raw secret values. Commit a report only if you choose to.
 
 A re-scan diffs against the previous JSON, so it can tell you *"fixed 2, 1 new since `<date>`."*
 
+### Sharing the report (hosted card)
+
+The local JSON is written first (the durable source of truth). The scan then **publishes it to your
+own Cloudflare Worker** and prints a shareable URL:
+
+```
+Your report: https://first-tree-scan.<your-subdomain>.workers.dev/r/<id>
+```
+
+Anyone with that link can open the rendered card — no login; the id is a 16-byte random; **each scan
+gets a fresh link** (old links keep working as snapshots).
+
+**One-time setup** (provisions resources in *your* Cloudflare account, free tier):
+
+```bash
+wrangler login            # if you aren't already
+bin/scan-publish --setup  # creates an R2 bucket (reports) + a small KV namespace (rate-limit),
+                          # generates an upload token, and deploys the `first-tree-scan` Worker
+```
+
+The upload token is stored only in `~/.scan/published.json` (chmod 600), never in the repo.
+Publishing is **rate-limited to 2 reports per 10 minutes per IP** to prevent abuse. If publishing fails
+(offline, not set up, R2 not enabled), the scan **falls back to the local file** and prints a
+paste-to-agent prompt that walks you through the fix — your report is never lost.
+
 ## 5. Reading the verdict
 
 The verdict means **"safe to launch at YOUR stated tier,"** not "nice code." How findings map to it

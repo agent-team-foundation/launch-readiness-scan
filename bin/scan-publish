@@ -1,0 +1,258 @@
+#!/usr/bin/env bash
+# scan-publish — publish a production-scan report to the user's Cloudflare
+# Worker and print a shareable, unguessable URL.
+#
+# Usage:
+#   scan-publish --setup            first-time provisioning (R2 + KV + token + deploy)
+#   scan-publish <report.json>      publish a report file, print its URL
+#
+# First run (or --setup):
+#   1. Verify wrangler + jq + node, and wrangler login
+#   2. Detect account id + workers.dev subdomain
+#   3. Create R2 bucket (scan-reports) + KV namespace (scan-rl, for rate limiting)
+#   4. Generate SCAN_UPLOAD_TOKEN, deploy the Worker, set the secret
+#   5. Save config to ~/.scan/published.json (chmod 600)
+#
+# Publish:
+#   POST the report JSON to https://first-tree-scan.<sub>.workers.dev/api/report
+#   and print https://first-tree-scan.<sub>.workers.dev/r/<id>
+#
+# Override UPLOAD_BASE to publish against a local `wrangler dev` instance.
+
+set -euo pipefail
+
+SKILL_DIR="${SCAN_SKILL_DIR:-$HOME/.claude/skills/production-scan}"
+WORKER_DIR="$SKILL_DIR/worker"
+CONFIG_DIR="$HOME/.scan"
+CONFIG_FILE="$CONFIG_DIR/published.json"
+WORKER_NAME="first-tree-scan"
+
+mkdir -p "$CONFIG_DIR"
+
+MODE="publish"
+REPORT=""
+case "${1:-}" in
+  --setup) MODE="setup" ;;
+  "" )     echo "usage: scan-publish --setup | scan-publish <report.json>" >&2; exit 1 ;;
+  -* )     echo "unknown option: $1" >&2; exit 1 ;;
+  * )      REPORT="$1" ;;
+esac
+
+# --- Cloudflare API call with timeouts + HTTP-status validation (from tdoc). ---
+cf_api() {
+  local verb="$1" url="$2" tok="$3" data="${4:-}"
+  local resp http
+  if [ "$verb" = "POST" ]; then
+    resp="$(curl -sS --connect-timeout 10 --max-time 30 -w $'\n%{http_code}' \
+      -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -d "$data" 2>&1)" || {
+        echo "[scan] network error calling $url" >&2; return 1; }
+  else
+    resp="$(curl -sS --connect-timeout 10 --max-time 30 -w $'\n%{http_code}' \
+      "$url" -H "Authorization: Bearer $tok" 2>&1)" || {
+        echo "[scan] network error calling $url" >&2; return 1; }
+  fi
+  http="${resp##*$'\n'}"
+  local payload="${resp%$'\n'*}"
+  if ! printf '%s' "$http" | grep -qE '^2[0-9][0-9]$'; then
+    echo "[scan] Cloudflare API $verb $url returned HTTP $http" >&2
+    printf '%s\n' "$payload" | head -c 400 >&2; echo >&2
+    return 1
+  fi
+  printf '%s' "$payload"
+}
+
+# --- Resolve the Cloudflare credential wrangler stored at login (from tdoc). ---
+resolve_wrangler_oauth_token() {
+  local v
+  for v in "${CLOUDFLARE_API_TOKEN:-}" "${CF_API_TOKEN:-}"; do
+    [ -n "$v" ] && { printf '%s' "$v"; return 0; }
+  done
+  local legacy="$HOME/.wrangler" xdg cands=() base d tok
+  case "$(uname -s)" in
+    Darwin) xdg="${XDG_CONFIG_HOME:-$HOME/Library/Preferences}/.wrangler" ;;
+    MINGW*|MSYS*|CYGWIN*) xdg="${APPDATA:-$HOME/AppData/Roaming}/xdg.config/.wrangler" ;;
+    *)      xdg="${XDG_CONFIG_HOME:-$HOME/.config}/.wrangler" ;;
+  esac
+  if [ -d "$legacy" ]; then cands=("$legacy" "$xdg"); else cands=("$xdg" "$legacy"); fi
+  for base in "${cands[@]}"; do
+    d="$base/config/default.toml"
+    tok="$(grep -E '^oauth_token' "$d" 2>/dev/null | sed -E 's/.*"([^"]+)".*/\1/')"
+    [ -n "$tok" ] && { printf '%s' "$tok"; return 0; }
+  done
+  return 1
+}
+
+# --- Paste-into-agent failure prompt (from tdoc). ---
+fail_with_agent_prompt() {
+  local reason="$1" prompt="$2"
+  cat >&2 <<EOF
+[scan] publish failed: $reason
+
+To fix this without reading docs, paste the prompt below into Claude Code,
+Codex, or any coding agent — it will resolve the issue and re-run publish:
+
+────────────────────────────────────────────────────────────────────────
+$prompt
+────────────────────────────────────────────────────────────────────────
+EOF
+  exit 1
+}
+
+# --- Dependency checks ---
+if ! command -v wrangler >/dev/null 2>&1; then
+  fail_with_agent_prompt "wrangler is not installed" \
+    "Install Cloudflare wrangler globally so the production-scan report can be published: run 'npm i -g wrangler'. Then re-run the scan (or 'bin/scan-publish --setup')."
+fi
+if ! command -v jq >/dev/null 2>&1; then
+  fail_with_agent_prompt "jq is not installed" \
+    "Install jq so scan-publish can build its payload. macOS: 'brew install jq'. Debian/Ubuntu: 'sudo apt-get install -y jq'. Then re-run."
+fi
+if ! command -v node >/dev/null 2>&1; then
+  fail_with_agent_prompt "node 18+ is not installed" \
+    "Install Node.js 18+ (https://nodejs.org). macOS: 'brew install node'. Then re-run."
+fi
+
+first_time_setup() {
+  echo "[scan] first-time publish setup"
+
+  echo "[scan] checking wrangler auth..."
+  if ! wrangler whoami >/dev/null 2>&1; then
+    echo "[scan] running wrangler login (browser will open)..."
+    wrangler login
+  fi
+
+  echo "[scan] detecting account + subdomain..."
+  local oauth_token account_id
+  oauth_token="$(resolve_wrangler_oauth_token || true)"
+  if [ -z "$oauth_token" ]; then
+    echo "[scan] could not read a Cloudflare credential. Run 'wrangler login', or set CLOUDFLARE_API_TOKEN." >&2
+    exit 1
+  fi
+  account_id="$(wrangler whoami 2>/dev/null | grep -Eo '[a-f0-9]{32}' | head -1)"
+  if [ -z "$account_id" ]; then
+    echo "[scan] could not detect account id from wrangler whoami." >&2
+    exit 1
+  fi
+
+  local sub_resp
+  sub_resp="$(cf_api GET "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain" "$oauth_token")" || {
+    echo "[scan] could not query workers.dev subdomain (see error above). Aborting." >&2; exit 1; }
+  SUBDOMAIN="$(echo "$sub_resp" | jq -r '.result.subdomain // empty')"
+  if [ -z "$SUBDOMAIN" ] || [ "$SUBDOMAIN" = "null" ]; then
+    fail_with_agent_prompt "no workers.dev subdomain claimed on Cloudflare account $account_id" \
+      "The user hasn't claimed a workers.dev subdomain yet. Open https://dash.cloudflare.com/?to=/:account/workers-and-pages in their browser; Cloudflare prompts them to pick a free workers.dev subdomain. After they're done, re-run 'bin/scan-publish --setup'."
+  fi
+  echo "[scan] subdomain: ${SUBDOMAIN}.workers.dev"
+  PUBLIC_HOST="${WORKER_NAME}.${SUBDOMAIN}.workers.dev"
+
+  # R2 bucket (inspect error codes 10042 not-enabled / 10004 already-exists).
+  echo "[scan] ensuring R2 bucket scan-reports exists..."
+  local r2_resp r2_code
+  r2_resp="$(curl -sS --connect-timeout 10 --max-time 30 -X POST "https://api.cloudflare.com/client/v4/accounts/$account_id/r2/buckets" \
+    -H "Authorization: Bearer $oauth_token" -H "Content-Type: application/json" \
+    -d '{"name":"scan-reports"}')"
+  r2_code="$(echo "$r2_resp" | jq -r '.errors[0].code // empty')"
+  if [ "$r2_code" = "10042" ]; then
+    fail_with_agent_prompt "R2 is not enabled on Cloudflare account $account_id" \
+      "Enable Cloudflare R2 (free up to 10GB). Open https://dash.cloudflare.com/$account_id/r2 and click 'Enable R2', acknowledging the pricing page. Wait ~10s, then re-run 'bin/scan-publish --setup'."
+  fi
+  if [ -n "$r2_code" ] && [ "$r2_code" != "10004" ]; then
+    echo "[scan] R2 bucket create failed: $r2_resp" >&2; exit 1
+  fi
+  echo "[scan] R2 bucket ready."
+
+  # KV namespace for the rate limiter (idempotent).
+  echo "[scan] ensuring KV namespace scan-rl exists..."
+  local kv_id kv_list
+  kv_list="$(cf_api GET "https://api.cloudflare.com/client/v4/accounts/$account_id/storage/kv/namespaces?per_page=100" "$oauth_token")" || {
+    echo "[scan] could not list KV namespaces. Aborting." >&2; exit 1; }
+  kv_id="$(echo "$kv_list" | jq -r '.result[]? | select(.title=="scan-rl") | .id' | head -1)"
+  if [ -z "$kv_id" ]; then
+    local create_resp
+    create_resp="$(cf_api POST "https://api.cloudflare.com/client/v4/accounts/$account_id/storage/kv/namespaces" "$oauth_token" '{"title":"scan-rl"}')" || {
+      echo "[scan] could not create KV namespace scan-rl. Aborting." >&2; exit 1; }
+    kv_id="$(echo "$create_resp" | jq -r '.result.id // empty')"
+  fi
+  if [ -z "$kv_id" ]; then echo "[scan] could not create or find KV namespace scan-rl." >&2; exit 1; fi
+  echo "[scan] KV namespace id: $kv_id"
+
+  # Generate the upload token.
+  local token
+  token="$(node -e 'console.log(require("crypto").randomBytes(32).toString("hex"))')"
+
+  # Render wrangler.toml from the template.
+  sed -e "s/PLACEHOLDER_RL_KV_ID/${kv_id}/g" \
+    "$WORKER_DIR/wrangler.toml.template" > "$WORKER_DIR/wrangler.toml"
+
+  # Deploy, then set the secret (worker must exist first).
+  (cd "$WORKER_DIR" && wrangler deploy)
+  echo "[scan] setting SCAN_UPLOAD_TOKEN secret..."
+  (cd "$WORKER_DIR" && echo "$token" | wrangler secret put SCAN_UPLOAD_TOKEN)
+
+  # Save config.
+  jq -n --arg sub "$SUBDOMAIN" --arg tok "$token" --arg kv "$kv_id" \
+    --arg worker "$WORKER_NAME" --arg host "$PUBLIC_HOST" \
+    '{subdomain:$sub, upload_token:$tok, kv_id:$kv, worker:$worker, public_host:$host, created: now | todate}' \
+    > "$CONFIG_FILE"
+  chmod 600 "$CONFIG_FILE"
+
+  echo "[scan] setup done. Worker live at https://${PUBLIC_HOST}"
+}
+
+# --- Run setup if requested, or if config is missing on a publish. ---
+if [ "$MODE" = "setup" ] || [ ! -f "$CONFIG_FILE" ]; then
+  if [ "$MODE" = "publish" ]; then
+    echo "[scan] no publish config found — running first-time setup..."
+  fi
+  first_time_setup
+  [ "$MODE" = "setup" ] && exit 0
+fi
+
+# --- Publish mode ---
+if [ -z "$REPORT" ]; then
+  echo "usage: scan-publish <report.json>" >&2; exit 1
+fi
+if [ ! -f "$REPORT" ]; then
+  echo "[scan] report file not found: $REPORT" >&2; exit 1
+fi
+if ! jq empty "$REPORT" >/dev/null 2>&1; then
+  echo "[scan] report is not valid JSON: $REPORT" >&2; exit 1
+fi
+
+SUBDOMAIN="$(jq -r '.subdomain // empty' "$CONFIG_FILE")"
+TOKEN="$(jq -r '.upload_token // empty' "$CONFIG_FILE")"
+for pair in SUBDOMAIN TOKEN; do
+  if [ -z "${!pair}" ]; then
+    fail_with_agent_prompt "publish config is incomplete (missing $pair)" \
+      "The file $CONFIG_FILE is missing '$pair'. Re-run setup to regenerate it: 'bin/scan-publish --setup'."
+  fi
+done
+
+UPLOAD_BASE="${UPLOAD_BASE:-https://${WORKER_NAME}.${SUBDOMAIN}.workers.dev}"
+
+resp="$(curl -sS --connect-timeout 10 --max-time 60 -w $'\n%{http_code}' \
+  -X POST "${UPLOAD_BASE}/api/report" \
+  -H "Authorization: Bearer ${TOKEN}" \
+  -H "Content-Type: application/json" \
+  --data-binary @"$REPORT" 2>&1)" || {
+    fail_with_agent_prompt "could not reach the scan Worker at ${UPLOAD_BASE}" \
+      "Publishing the scan report failed to reach ${UPLOAD_BASE}. Check the network, then re-run. If the Worker was never deployed, run 'bin/scan-publish --setup'. The full report is still saved locally."
+  }
+
+http="${resp##*$'\n'}"
+payload="${resp%$'\n'*}"
+if [ "$http" = "429" ]; then
+  echo "[scan] rate limited (max 2 reports per 10 minutes per IP). Wait a bit and re-run." >&2
+  exit 1
+fi
+if ! printf '%s' "$http" | grep -qE '^2[0-9][0-9]$'; then
+  echo "[scan] publish failed: HTTP $http" >&2
+  printf '%s\n' "$payload" | head -c 400 >&2; echo >&2
+  exit 1
+fi
+
+REL_URL="$(echo "$payload" | jq -r '.url // empty')"
+if [ -z "$REL_URL" ]; then
+  echo "[scan] worker did not return a URL: $payload" >&2; exit 1
+fi
+echo "${UPLOAD_BASE}${REL_URL}"

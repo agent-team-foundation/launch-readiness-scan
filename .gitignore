@@ -3,6 +3,14 @@
 # (per the artifact-output rule in docs/DESIGN.md).
 .production-scan/
 
+# Cloudflare worker — generated / per-user, never committed.
+# wrangler.toml is rendered from wrangler.toml.template at `scan-publish --setup`
+# and holds the deployer's KV namespace id; the template (with placeholders) IS
+# committed. The upload token lives only in ~/.scan/published.json (outside repo).
+worker/wrangler.toml
+worker/.wrangler/
+worker/.dev.vars
+
 # OS / editor cruft
 .DS_Store
 *.swp
