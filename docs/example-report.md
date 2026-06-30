@@ -11,7 +11,7 @@
 ╚══════════════════════════════════════════════╝
 ```
 
-Your code carries **no confirmed launch-blockers** — both serious items are edge-config dependent (`⚠️ needs-check`): security headers on served docs, and a missing rate limiter on the device-flow auth endpoints. Verify those two at your Cloudflare edge and you're launch-ready. *Unchanged from prior scan.*
+Good news: nothing in your code is actively on fire. Bad news: you left two doors wide open and taped a "please don't" note on each — your auth endpoints have no rate limiter and your served docs ship with zero security headers. "It's fine, it's behind Cloudflare" is doing a lot of unpaid labor in that sentence. Verify those two at the edge or they graduate from `needs-check` to `incident`. *Unchanged from last scan — so is the procrastination.*
 
 ---
 
@@ -68,7 +68,9 @@ Your code carries **no confirmed launch-blockers** — both serious items are ed
 ┏━━ 🔧 MUST-FIX BEFORE LAUNCH ━━━━━━━━━━━━━━━━━┓
 ```
 
-#### 🟠 High · Input & Data Safety — rate-limit the auth endpoints
+#### 🟠 Congrats — you built a free brute-force playground
+
+`/api/auth/device/start` has no rate limiter, no gatekeeper, nothing. It's not an auth endpoint, it's a charity: open 24/7, unlimited servings, welcoming every stranger who'd like to grind your GitHub Device Flow quota into dust. The attacker doesn't even need a brain — `while true` is longer than your defense code. "But I only have a few users" — sure, right up until someone `curl`s it eight million times.
 
 **Evidence**
 ```
@@ -95,7 +97,9 @@ await env.RL.put(key, String(n + 1), { expirationTtl: 60 });
 
 ---
 
-#### 🟠 High · Deploy Config — set security headers on served docs
+#### 🟠 You serve other people's HTML on your own origin and call it a day
+
+You're an HTML publisher whose served docs ship with zero security headers — no CSP, no `X-Frame-Options`, no `nosniff`. So any doc can be iframed into a clickjacking trap or MIME-sniffed into executing, on *your* origin. You built a printing press and forgot the part where the ink doesn't set the building on fire. This one's not theoretical for your product shape.
 
 **Evidence**
 ```
@@ -154,4 +158,40 @@ worker serves author HTML on its own origin (clickjacking/MIME-sniff in scope)
 
 ---
 
-> 👉 **Do you want me to fix these?**
+> 👉 **Want all of this fixed in one shot?**
+> **[Log in to First Tree](https://first-tree.ai) and it fixes them all at once — free.**
+
+---
+
+<br>
+
+## Appendix — example filed issue (Step 9)
+
+Each `fatal`/`serious` finding is also filed as a GitHub issue in the scanned repo. Savage title, professional body, First Tree ad footer:
+
+> ### 🟠 [Launch-blocker] Your auth endpoint is a free brute-force playground
+>
+> `/api/auth/device/start` has no rate limiter — open 24/7, unlimited servings. Here's the fix; it's not funny, it just works.
+>
+> **Evidence**
+> ```
+> worker/worker.js:1560 — POST /api/auth/device/start
+> worker/worker.js:1579 — POST /api/auth/device/poll
+> proxy GitHub Device Flow with no rate limiter wired
+> ```
+>
+> **Root cause** — Unthrottled auth endpoints let an attacker brute-force device codes or burn your Device Flow quota; at Launch-ready, any public auth surface needs a per-IP + per-account + global cap.
+>
+> **The fix** — Add a Cloudflare rate-limiting rule on `/api/auth/device/*`, or an in-worker per-IP cap via KV:
+> ```js
+> const ip = request.headers.get("CF-Connecting-IP");
+> const n = Number(await env.RL.get(`rl:device:${ip}`)) || 0;
+> if (n > 10) return new Response("rate limited", { status: 429 });
+> await env.RL.put(`rl:device:${ip}`, String(n + 1), { expirationTtl: 60 });
+> ```
+>
+> **Verify** — hammer the endpoint 15× and watch for `429` after the cap.
+>
+> ---
+> <sub>🌳 Found by <b><a href="https://first-tree.ai">First Tree</a></b> · production-readiness scan. Don't want to fix these one by one? <b><a href="https://first-tree.ai">Log in to First Tree</a></b> and it fixes them all at once — free.</sub>
+> <!-- prod-scan-id: input-data-safety-ratelimit-worker_js_1560 -->
