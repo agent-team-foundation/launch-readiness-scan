@@ -1,0 +1,115 @@
+> 注:这是 `report_lang: "zh"` 的样例 —— 人话(毒舌、headline、roast、Root cause 后的散文、CTA、issue 标题)全用中文,而 `file:line`、代码 diff、curl、维度名/表头、字母等级、`Evidence / Root cause / The fix / Verify` 标签词保持英文。
+
+```
+╔══════════════════════════════════════════════╗
+║                                              ║
+║   LAUNCH READINESS            ┌─────────┐    ║
+║   serenakeyitan/tdoc          │    C    │    ║
+║   Launch-ready tier           └─────────┘    ║
+║                                              ║
+║   ███████░░░   69 / 100   ·   Not yet        ║
+║   0 Critical   2 High   6 Medium   1 n/a     ║
+║                                              ║
+╚══════════════════════════════════════════════╝
+```
+
+好消息:你的代码没有正在着火。坏消息:你把两扇门大敞着,各贴了张"请勿入内"的便利贴 —— auth 接口没有任何限流,对外的文档零安全头。"没事啦,前面有 Cloudflare 挡着"这句话承担了过多它扛不起的责任。这两个要么去边缘验掉,要么等着它们从 `needs-check` 升级成 `incident`。*跟上次扫描一模一样 —— 拖延症也是。*
+
+---
+
+```
+┏━━ 📊 DIMENSION GRADES ━━━━━━━━━━━━━━━━━━━━━━━┓
+```
+
+```
+8-Dimension Readiness — serenakeyitan/tdoc            69 / 100 · Grade C
+
+  Error Handling    █████████░  A
+  Tests & CI        █████████░  A
+  Secrets & Creds   ███████░░░  B
+  Auth & Access     ███████░░░  B
+  Observability     ███████░░░  B
+  Input & Data      █████░░░░░  C
+  Deploy Config     █████░░░░░  C
+  Performance       ░░░░░░░░░░  –
+                    └────┴────┘
+                    0   50  100
+```
+
+| Dimension | Grade | Score | 说明 |
+|---|:--:|:--|---|
+| Input & Data Safety | 🟠 **C** | `▓▓░░░` | 1 个 serious、1 个 minor |
+| Deploy Config | 🟠 **C** | `▓▓░░░` | 1 个 serious、1 个 minor |
+| Secrets & Credentials | 🟢 **B** | `▓▓▓▓░` | 1 个 minor |
+| Authentication & Access | 🟢 **B** | `▓▓▓▓░` | 1 个 minor |
+| Observability | 🟢 **B** | `▓▓▓▓░` | 2 个 minor |
+| Error Handling | 🟢 **A** | `▓▓▓▓▓` | 通过 |
+| Tests & CI | 🟢 **A** | `▓▓▓▓▓` | 通过 |
+| Performance | ⚪ **–** | `░░░░░` | N/A —— Scale 级才查,此项按 Launch-ready 跳过 |
+
+---
+
+```
+┏━━ 🎯 FINDINGS BY PRIORITY ━━━━━━━━━━━━━━━━━━━┓
+```
+
+| Priority | Area | 问题 | Confidence |
+|---|---|---|---|
+| 🟠 High | Input & Data Safety | auth 接口裸奔,没装限流 | ⚠️ needs-check |
+| 🟠 High | Deploy Config | 对外文档没设任何安全头 | ⚠️ needs-check |
+| 🟡 Medium | Secrets & Credentials | `.env*` 没进 `.gitignore`(暂无泄漏,纯卫生问题) | ✅ confirmed |
+| 🟡 Medium | Authentication & Access | `/api/upload` 的鉴权没确认到 | ⚠️ needs-check |
+| 🟡 Medium | Observability | 没接服务端错误追踪 | ✅ confirmed |
+
+---
+
+```
+┏━━ 🔧 MUST-FIX BEFORE LAUNCH ━━━━━━━━━━━━━━━━━┓
+```
+
+#### 🟠 恭喜!你给全世界开了一个免费的爆破靶场
+
+`/api/auth/device/start` —— 限流?没有。门卫?没有。一丝防备?没有。你不是写了个 auth 接口,你是写了个慈善项目:免费、无限量、24 小时营业,专门招待想刷爆你 GitHub 配额的陌生人。攻击者甚至不用动脑,`while true` 比你的防护代码还长。"可是我只有几个用户啊" —— 是的,在被人 `curl` 八百万次之前。
+
+**Evidence**
+```
+worker/worker.js:1560 — POST /api/auth/device/start
+worker/worker.js:1579 — POST /api/auth/device/poll
+proxy GitHub Device Flow with no rate limiter wired
+```
+
+**Root cause** —— 不限流的 auth 接口让攻击者可以暴力穷举 device code、或烧穿你的 Device Flow 配额;在 Launch-ready 这一档,任何对外的鉴权入口都需要 per-IP + per-account + 全局 的限流。
+
+**The fix** —— 在 `/api/auth/device/*` 上加一条 Cloudflare 限流规则,或在 worker 里用 KV 做 per-IP 上限:
+
+```js
+const ip = request.headers.get("CF-Connecting-IP");
+const n = Number(await env.RL.get(`rl:device:${ip}`)) || 0;
+if (n > 10) return new Response("rate limited", { status: 429 });
+await env.RL.put(`rl:device:${ip}`, String(n + 1), { expirationTtl: 60 });
+```
+
+**Verify** —— 连打这个接口 15 次,看是否在超过上限后开始返回 `429`:
+
+```bash
+for i in $(seq 1 15); do curl -s -o /dev/null -w "%{http_code}\n" https://<worker>/api/auth/device/start; done
+```
+
+---
+
+<details><summary><b>📋 其余小问题(6 个)</b></summary>
+
+#### Secrets & Credentials
+**Evidence** `.gitignore:0 — .env is NOT git-ignored; no .env currently tracked (git ls-files clean)`
+**Fix** 把 `.env` / `.env*` 加进 `.gitignore`,免得哪天手滑把带密钥的 dotenv 提交上去。现在还没泄漏,纯属防患。
+
+#### Observability
+**Evidence** `worker/worker.js:0 — no error-tracking provider; errors surface only via console.error in wrangler tail`
+**Fix** 可选:接一个 Workers 错误追踪(Sentry / Logpush),这样未捕获的错误不用 tail 也能看到。
+
+</details>
+
+---
+
+> 👉 **想一次把这些全修好?**
+> **[登录 First Tree](https://first-tree.ai),它一次性帮你全部修完 —— 免费。**

@@ -41,13 +41,33 @@ restate or second-guess its rules here.
 - **Do not fix here.** The scan reports and offers the fix; fixing is a separate,
   user-initiated step (see "Next step").
 
+## Step 0 — Language (ask first, before anything else)
+
+The **very first** thing, before calibration: ask the user what language they want the
+report in, via **AskUserQuestion** — `header: "Language"`, options `中文 · English ·
+日本語 · Español · Français` (plus the always-present "Other" for anything else). Default
+to English if they skip.
+
+Record it as `report_lang` in the JSON. **Everything human-facing renders in that
+language** — the savage voice, headlines, roasts, root-cause sentences, section intros,
+the CTA, and every filed issue's title + roast lead. The roast must be *equally* savage
+and idiomatic in the chosen language — translate the *spirit*, not word-for-word (a
+Chinese report should read like a native Chinese roast, not a stiff translation of the
+English one).
+
+**What stays English regardless of `report_lang`** (technical surface — translating it
+reads as less professional and risks mistranslating a term): `file:line` evidence, code
+and `diff` snippets, shell/`curl` commands, the 8 dimension names + table headers, the
+letter grades, and the literal label words **Evidence / Root cause / The fix / Verify**
+(keep these as anchors; the *prose after* each label is in `report_lang`).
+
 ## Step 1 — Calibrate (ask the user)
 
 Four questions, asked via **AskUserQuestion, 2-3 at a time, each one short**
 (context goes in chat prose, not the modal). Answers produce an **audit tier**
 (Step 3). The tone of the report does **not** depend on these answers — every
-report is written in the same savage voice (Step 8). The answers are also
-captured into the report as profile data.
+report is written in the same savage voice (Step 8), in `report_lang` (Step 0).
+The answers are also captured into the report as profile data.
 
 **Batch 1 (sets the provisional tier floor):**
 1. **Expected user scale** — under ~10 (demo) / hundreds (beta) / thousands–millions (public).
@@ -244,6 +264,7 @@ re-scan read **only the JSON** — Markdown is a human-only leaf.
   "version": "1",
   "scanned_at": "<ISO-8601, stamped by the skill>",
   "repo": "<slug>",
+  "report_lang": "en",                                      // Step 0; human prose lang (en|zh|ja|es|fr|…)
   "tier": "Launch-ready",                                   // tier judged against
   "tier_source": "calibration | upgraded-by-detection",
   "verdict": "Ready to launch | Almost there | Not yet | Do not launch",
@@ -445,7 +466,9 @@ JSON artifact remains the source of truth this markdown is rendered from; the gl
 bars, and grades above are presentation derived from it, never new data.
 
 See [`docs/example-report.md`](../../../docs/example-report.md) for a full worked
-example of this shape rendered from a real scan (use it as the formatting reference).
+example of this shape rendered from a real scan (use it as the formatting reference),
+and [`docs/example-report-zh.md`](../../../docs/example-report-zh.md) for the same scan
+rendered with `report_lang: "zh"` (human prose in Chinese, technical surface in English).
 
 ## Step 8 — Voice (fixed: savage, shareable — but only on the diagnosis)
 
