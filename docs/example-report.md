@@ -1,15 +1,18 @@
 ```
-╔══════════════════════════════════════════════╗
-║                                              ║
-║   LAUNCH READINESS            ┌─────────┐    ║
-║   serenakeyitan/tdoc          │    C    │    ║
-║   Launch-ready tier           └─────────┘    ║
-║                                              ║
-║   ███████░░░   71 / 100   ·   Not yet        ║
-║   "Almost shippable. Attackers will love it."║
-║   0 Critical   2 High   5 Medium   1 n/a     ║
-║                                              ║
-╚══════════════════════════════════════════════╝
+╔════════════════════════════════════════════════════════╗
+║                                                        ║
+║   ★  "Almost shippable. Attackers will love it."  ★    ║
+║                                                        ║
+╠════════════════════════════════════════════════════════╣
+║                                                        ║
+║   LAUNCH READINESS                       ┌─────────┐   ║
+║   serenakeyitan/tdoc                     │    C    │   ║
+║   Launch-ready tier                      └─────────┘   ║
+║                                                        ║
+║   ███████░░░   71 / 100   ·   Not yet                  ║
+║   0 Critical   2 High   5 Medium   1 n/a               ║
+║                                                        ║
+╚════════════════════════════════════════════════════════╝
 ```
 
 Good news: nothing in your code is actively on fire — you even fixed the upload-token compare to be timing-safe since last scan. Gold star. Bad news: that's one lock on a house with two doors taken off the hinges. Your auth endpoints have no rate limiter and your served docs ship with zero security headers. "It's fine, it's behind Cloudflare" is doing a lot of unpaid labor in that sentence. Verify those two at the edge or they graduate from `needs-check` to `incident`.
@@ -129,33 +132,17 @@ worker serves author HTML on its own origin (clickjacking/MIME-sniff in scope)
 
 ---
 
-<details><summary><b>📋 Also noted (6) minor items</b></summary>
+### 📋 Also noted (5) minor items
 
-#### Secrets & Credentials
-**Evidence** `.gitignore:0 — .env is NOT git-ignored; no .env currently tracked (git ls-files clean) — preventive hygiene, not a leak`
-**Fix** Add `.env` / `.env*` to `.gitignore` so a future secret-bearing dotenv can't be committed by accident.
+**Secrets & Credentials** — `.gitignore:0` — `.env` is not git-ignored (none tracked — `git ls-files` clean); add `.env*` to `.gitignore` so a future secret-bearing dotenv can't be committed by accident.
 
-#### Authentication & Access
-**Evidence** `worker/worker.js:1102 — requireUploadAuth uses non-constant-time !== on the upload token (32-byte random hex, so guessability is negligible; all mutating endpoints are guarded)`
-**Fix** Compare the token with a timing-safe check (hash both sides, or a `timingSafeEqual` equivalent) instead of `!==`.
+**Input & Data Safety** — `worker/worker.js:1610` — author-supplied published HTML is served verbatim from R2 (intended; reader comments/logins ARE escaped — self-XSS on the author's own tenant, not cross-user); accepted on a single-owner worker, isolate to a per-author origin if multi-author publishing is added.
 
-#### Input & Data Safety
-**Evidence** `worker/worker.js:36-40 — author-supplied published HTML is served verbatim from R2 (intended product behavior; reader comments/logins ARE escaped). Self-XSS on the author's own tenant, not cross-user`
-**Fix** Accepted on a single-owner worker; if multi-author publishing is added, isolate docs to a sandboxed per-author origin.
+**Deploy Config** — `worker/worker.js:19` — `Access-Control-Allow-Origin: '*'` WITHOUT Allow-Credentials (session is a cookie, no cross-origin cookie attaches — public, non-credentialed shape); leave as-is if intentionally public, never pair `'*'` with Allow-Credentials.
 
-#### Observability
-**Evidence** `worker/worker.js:0 — no error-tracking provider; errors surface only via console.error in wrangler tail (advisory at Launch-ready)`
-**Fix** Optional: add a Workers error-tracking integration (Sentry / Logpush) so uncaught errors are visible without tailing.
+**Authentication & Access** — `worker/worker.js:1774,1859,1907,1981` — `requireUploadAuth` guards the 4 mutating routes found; add a default-deny test so a new unguarded route fails CI.
 
-#### Observability
-**Evidence** `worker/worker.js:1398 — /api/ping returns static {ok:true} liveness only; no readiness route pinging R2/KV/DO (acceptable on Cloudflare's managed model)`
-**Fix** Optional: a `/api/ready` doing a cheap KV/R2 head with a timeout. Not required on Cloudflare.
-
-#### Deploy Config
-**Evidence** `worker/worker.js:19 — Access-Control-Allow-Origin: '*' WITHOUT Allow-Credentials; session is a SameSite=Lax cookie, so no cross-origin cookie attaches — public, non-credentialed API shape`
-**Fix** Leave as-is if the API is intentionally public. If any response becomes sensitive, replace `'*'` with an explicit allowlist — never pair `'*'` with Allow-Credentials.
-
-</details>
+**Observability** — `worker/worker.js:88` — no error-tracking provider; errors surface only via `console.error` in `wrangler tail` (advisory at Launch-ready); optional: wire a Workers error tracker (Sentry / Logpush).
 
 ---
 

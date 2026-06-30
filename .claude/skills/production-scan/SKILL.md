@@ -312,10 +312,14 @@ drives the funnel. Render every section from the JSON; do not summarize away fin
 **Make it look like a designed report — a markdown chat surface should rival the
 polish of an HTML scorecard.** This is the product's first impression; treat the
 formatting as part of the work, not an afterthought. Aim for "rich but portable":
-lean on emoji grade badges, a blockquote hero band, tables, score bars, code fences,
-collapsible `<details>`, and horizontal rules. The **only** raw HTML allowed is
-`<details>`/`<summary>` (universally supported) — no styled `<div>`, no inline CSS,
-no `<img>` shields (they degrade in chat renderers). Everything else is pure markdown.
+lean on emoji grade badges, a boxed hero card, tables, score bars, code fences,
+section banners, and horizontal rules. **The report body is PURE markdown — no raw
+HTML at all.** No `<details>`/`<summary>` (it leaks angle brackets in terminals and
+non-GFM previewers — the report must look clean *everywhere* it might be screenshotted),
+no styled `<div>`, no inline CSS, no `<img>` shields. The minors section is a plain
+`####`-heading list, not a collapsible block. (The one exception is **filed GitHub
+issues** in Step 9, which only ever render on GitHub/GFM — there a `<sub>` footer is
+fine. The chat/markdown *report* stays HTML-free.)
 
 #### The visual vocabulary (use these consistently)
 
@@ -349,8 +353,8 @@ no `<img>` shields (they degrade in chat renderers). Everything else is pure mar
   Make all banners the **same total width** (pad the trailing `━` so each line is equal
   length — e.g. 47 chars), uppercase the title, and keep the leading section emoji.
   The banner *replaces* the `### Heading` for that section. Do **not** banner the hero
-  (it stays the boxed hero card) or the collapsed minors (the `<details>` is its own
-  card); a banner is for the three mid-report sections only.
+  (it stays the boxed hero card) or the minors (they're a plain `####` list); a banner
+  is for the three mid-report sections only.
 
 **Grade mapping (overall + per dimension), so the report carries grades.** Overall:
 `Ready to launch → A` · `Almost there → B` · `Not yet → C` · `Do not launch → F`.
@@ -359,39 +363,45 @@ minor → **B** · worst is serious → **C** · worst is fatal → **F** · `n/
 
 #### Section order
 
-1. **Hero card — a boxed scorecard, not a bare heading.** Open with a drawn box-art
-   card inside a ` ``` ` code fence (the fence is required so the `╔═╗║╚╝` borders stay
-   monospace), with a small inner box around the big letter grade — this is the
-   markdown analogue of the HTML report's grade ring. e.g.
+1. **Hero card — a boxed scorecard with the quip as a top banner.** Open with a drawn
+   box-art card inside a ` ``` ` code fence (the fence is required so the `╔═╗║╚╝`
+   borders stay monospace). The **`verdict_quip` is the top banner** — the first thing
+   anyone sees when they screenshot the report — set off by a `╠═╣` divider from the
+   data block below it, flanked by `★ … ★`, and centered. Below the divider: the repo
+   slug, tier, the big letter grade in its `┌─┐` inner box, the score bar + score +
+   verdict, and the severity tally. e.g.
 
    ```
-   ╔══════════════════════════════════════════════╗
-   ║                                              ║
-   ║   LAUNCH READINESS            ┌─────────┐    ║
-   ║   serenakeyitan/tdoc          │    C    │    ║
-   ║   Launch-ready tier           └─────────┘    ║
-   ║                                              ║
-   ║   ███████░░░   71 / 100   ·   Not yet        ║
-   ║   "Almost shippable. Attackers will love it."║
-   ║   0 Critical   2 High   5 Medium   1 n/a     ║
-   ╚══════════════════════════════════════════════╝
+   ╔════════════════════════════════════════════════════════╗
+   ║                                                        ║
+   ║   ★  "Almost shippable. Attackers will love it."  ★    ║
+   ║                                                        ║
+   ╠════════════════════════════════════════════════════════╣
+   ║                                                        ║
+   ║   LAUNCH READINESS                       ┌─────────┐   ║
+   ║   serenakeyitan/tdoc                     │    C    │   ║
+   ║   Launch-ready tier                      └─────────┘   ║
+   ║                                                        ║
+   ║   ███████░░░   71 / 100   ·   Not yet                  ║
+   ║   0 Critical   2 High   5 Medium   1 n/a               ║
+   ║                                                        ║
+   ╚════════════════════════════════════════════════════════╝
    ```
 
-   Contents: the scanned `repo` slug (named explicitly), the tier, the big letter grade
-   in the inner box, the score bar + score + verdict, the **`verdict_quip`** one-line
-   review, and the severity tally.
-   **The `verdict_quip` line** is the praise-then-stab one-liner (Step 8 — 假夸真损):
+   **The banner `verdict_quip`** is the praise-then-stab one-liner (Step 8 — 假夸真损):
    fake-praise the near-pass, then stab the worst blocker, in `report_lang`, localized
-   not translated. It sits between the verdict line and the tally.
+   not translated. It's centered in the banner and is the loudest thing in the report —
+   that placement is deliberate, the quip is the hook that gets the report shared.
    **Alignment is mandatory and load-bearing: every line between the borders must be the
    same display width so the right `║` lines up.** Because emoji render two cells wide
    and break box alignment, **use NO emoji inside the card** — plain `0 Critical
-   2 High …` counts, not `🔴 0`. (Emoji are fine everywhere else — tables, banners,
-   findings — just never inside a drawn box.) The `verdict_quip` is also subject to this:
-   keep it pure-ASCII/CJK text (no emoji), and because CJK glyphs render two cells wide,
-   **measure display width** (e.g. `east_asian_width` W/F = 2 cells) and trim the quip so
-   the padded line equals the fixed inner width — a quip that's one cell too long silently
-   breaks the right border. Pick a fixed inner width (~46) and pad each line to it.
+   2 High …` counts, not `🔴 0`; and the quip is pure ASCII/CJK text, no emoji.
+   (Emoji are fine everywhere else — tables, banners, findings — just never inside this
+   drawn box.) Because CJK glyphs render two cells wide, **measure display width** (e.g.
+   `east_asian_width` W/F = 2 cells) for every line — the centered quip especially — so
+   a glyph that's one cell too wide can't silently break the right border. Use a fixed
+   inner width of **56** (the wider card lets the quip breathe and keeps the longest
+   localized quip ~13 cells clear of the edge); pad/center each line to it.
    Follow the card with **one or two sentences of hero prose** (Step 8 voice,
    praise-then-stab) that concede what's real, then pivot to the open doors. (The
    recommendation/severity counts live in the card, so there is no separate at-a-glance
@@ -451,11 +461,13 @@ minor → **B** · worst is serious → **C** · worst is fatal → **F** · `n/
    The roast lives in the heading + the lead-in lines only; everything from **Evidence**
    down is clean engineering. Put a `---` between consecutive must-fix sub-sections so
    each reads as its own card.
-7. **`### 📋 Also noted` (minors), inside a collapsed `<details>`** so the report stays
-   scannable. Header the `<summary>` with the count: `<summary><b>📋 Also noted (6)
-   minor items</b></summary>`. Inside, one compact `####` block per minor: area as the
-   heading, then `**Evidence**` (fenced) and `**Fix**` (one or two lines). Keep these
-   tighter than the must-fix blocks, but still structured — not a raw bullet dump.
+7. **`### 📋 Also noted (N) minor items` (minors) — a plain markdown list, NOT a
+   `<details>` block.** Put the count in the heading. Under it, one compact line per
+   minor: `**Area** — \`file:line\` evidence; one-line fix.` (bold area label, inline
+   `file:line`, fix after a semicolon). Keep these tighter than the must-fix blocks —
+   one or two lines each, not a raw bullet dump, and no fenced Evidence/Root-cause
+   ceremony. This stays scannable without any HTML, so it renders clean in a terminal,
+   a non-GFM previewer, and GitHub alike.
 8. **`---` rule, then the fix offer — the closer (the conversion point).** End the
    report with a blockquote call-to-action that drives the user to fix everything at
    once via First Tree:
@@ -503,8 +515,9 @@ makes the stab land; the stab has to point at a real `file:line` finding, never 
 sneer. A cut that doesn't name a concrete flaw is just noise — cut it.
 
 Three places the praise-then-stab structure must appear:
-- **`verdict_quip`** — the one-line review *inside* the scorecard (see Step 6 / the hero
-  card spec). Fake-praise the near-pass, then stab the worst blocker. Localized per
+- **`verdict_quip`** — the one-line review in the **top banner** of the scorecard (see
+  Step 6 / the hero card spec — it's the first thing seen, set off by `★ … ★` above a
+  `╠═╣` divider). Fake-praise the near-pass, then stab the worst blocker. Localized per
   `report_lang`, not translated: each language gets its own native praise-then-stab with
   the joke grown from the bug (deadpan EN, 阴阳怪气 ZH, 慇懃無礼 JP, drama ES) — but kept
   **concise and aggressive**, one breath, no pile-on of unrelated culture references.
