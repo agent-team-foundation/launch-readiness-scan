@@ -8,7 +8,9 @@ Your code carries **no confirmed launch-blockers** — both serious items are ed
 
 ---
 
-### 📊 Dimension grades
+```
+┏━━ 📊 DIMENSION GRADES ━━━━━━━━━━━━━━━━━━━━━━━┓
+```
 
 ```
 8-Dimension Readiness — serenakeyitan/tdoc            69 / 100 · Grade C
@@ -36,7 +38,9 @@ Your code carries **no confirmed launch-blockers** — both serious items are ed
 | Tests & CI | 🟢 **A** | `▓▓▓▓▓` | pass |
 | Performance | ⚪ **–** | `░░░░░` | N/A — Scale-only vertical; judged at Launch-ready |
 
-### 🎯 Findings by priority
+```
+┏━━ 🎯 FINDINGS BY PRIORITY ━━━━━━━━━━━━━━━━━━━┓
+```
 
 | Priority | Area | Issue | Confidence |
 |---|---|---|---|
@@ -51,7 +55,9 @@ Your code carries **no confirmed launch-blockers** — both serious items are ed
 
 ---
 
-### 🔧 Must-fix before launch
+```
+┏━━ 🔧 MUST-FIX BEFORE LAUNCH ━━━━━━━━━━━━━━━━━┓
+```
 
 #### 🟠 High · Input & Data Safety — rate-limit the auth endpoints
 

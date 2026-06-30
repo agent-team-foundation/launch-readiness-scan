@@ -312,6 +312,22 @@ no `<img>` shields (they degrade in chat renderers). Everything else is pure mar
   Per dimension, a 5-cell bar
   `▓`/`░` keyed off its grade (A→5, B→4, C→2, F→1, –→0 cells) gives the table a
   mini-chart feel. These bars are the markdown stand-in for the HTML report's rings.
+- **Section banner** — each major section (Dimension grades, Findings by priority,
+  Must-fix) is introduced by a heavy-rule banner instead of a bare `###`, so the report
+  reads as distinct zones like a printed scorecard. Put the banner on its **own one-line
+  code fence** (the fence keeps `━` monospace so it renders as a solid rule):
+
+  ````
+  ```
+  ┏━━ 🎯 FINDINGS BY PRIORITY ━━━━━━━━━━━━━━━━━━━┓
+  ```
+  ````
+
+  Make all banners the **same total width** (pad the trailing `━` so each line is equal
+  length — e.g. 47 chars), uppercase the title, and keep the leading section emoji.
+  The banner *replaces* the `### Heading` for that section. Do **not** banner the hero
+  (it stays the blockquote band) or the collapsed minors (the `<details>` is its own
+  card); a banner is for the three mid-report sections only.
 
 **Grade mapping (overall + per dimension), so the report carries grades.** Overall:
 `Ready to launch → A` · `Almost there → B` · `Not yet → C` · `Do not launch → F`.
@@ -338,7 +354,7 @@ minor → **B** · worst is serious → **C** · worst is fatal → **F** · `n/
    run is `needs-check`-dominated on core authz, lead with the unverifiable surface —
    "I could not confirm your data is protected; verify this first" — never a
    reassuring "go check a dashboard").
-4. **`---` rule, then `### 📊 Dimension grades`.** Lead this section with an
+4. **`---` rule, then the `📊 DIMENSION GRADES` banner.** Lead this section with an
    **at-a-glance overview chart**, then the detail table (chart = overall impression,
    table = the specifics). Both list the same 8 verticals sorted worst-grade-first.
 
@@ -366,10 +382,10 @@ minor → **B** · worst is serious → **C** · worst is fatal → **F** · `n/
    (glyph + letter, centered) · **Score** (the 5-cell `▓`/`░` mini-bar) · **Status**
    (`pass` / `N serious, M minor` / `N/A — why`, the n/a reason trimmed to fit one line
    — never truncated mid-word). Same worst-first sort as the chart.
-5. **`### 🎯 Findings by priority`** — a table sorted 🔴 Critical → 🟠 High → 🟡 Medium,
+5. **The `🎯 FINDINGS BY PRIORITY` banner** — then a table sorted 🔴 Critical → 🟠 High → 🟡 Medium,
    columns: **Priority** (badge) · **Area** (full vertical name) · **Issue** (`rule`,
    tightened to a phrase if long) · **Confidence** (✅/⚠️ glyph + word).
-6. **`---` rule, then `### 🔧 Must-fix before launch`** — for each fatal/serious
+6. **`---` rule, then the `🔧 MUST-FIX BEFORE LAUNCH` banner** — for each fatal/serious
    finding, a `####` sub-section headed with the priority badge + area, then a
    **structured remediation** with three bolded labels (this structure is mandatory —
    do not collapse it back into one `Fix:` line):
