@@ -269,7 +269,7 @@ re-scan read **only the JSON** — Markdown is a human-only leaf.
   "tier_source": "calibration | upgraded-by-detection",
   "verdict": "Ready to launch | Almost there | Not yet | Do not launch",
   "verdict_reason": "<one line, e.g. '1 serious finding in auth'>",
-  "verdict_quip": "<praise-then-stab one-liner in report_lang; ≤~46 display cells, no emoji; Step 8 假夸真损>",
+  "verdict_quip": "<praise-then-stab one-liner GENERATED from THIS scan (never templated), in report_lang; banner-centered, ≤~50 display cells, no emoji; Step 8 假夸真损>",
   "calibration": { "scale": "...", "data": "...", "stage": "...",
                    "type": "..." },                         // captured answers (Q1-Q4)
   "verticals": [
@@ -564,21 +564,43 @@ Same metaphor (charity / open bar / おもてなし施設 / barra libre), same b
 **that** is the localization target. The `The fix` / `Verify` block under each stays English
 and identical (Cloudflare rate-rule or per-IP KV cap; `curl` the endpoint 15× and watch for `429`).
 
-**Where the voice goes — and where it absolutely doesn't:**
+**Why this works — the MBTI rule.** Personality tests go viral because they're *not
+serious and fun* — a real diagnosis wrapped in a voice you want to screenshot. This report
+is the same trick: the security substance is real, but **every human-facing sentence wears
+the 假夸真损 voice.** Don't quarantine the comedy to the hero and the headlines; the whole
+prose surface is the viral layer. The only thing that stays straight-faced is the
+copy-paste remediation (and filed issues — see below).
 
-- 🔥 **Savage:** the hero card framing, the `verdict_reason`, each finding's **headline**
-  and the one-or-two-line **roast** under it (the "why this is funny-bad"), the
-  at-a-glance line, the section intros. This is the viral layer. Lean into analogy,
-  mock-quotes ("'but I only have a few users'"), and consequence-painting ("…until
-  someone `curl`s it eight million times").
-- 🧊 **Dead serious, zero jokes:** **`Evidence`, `Root cause`, `The fix`, the
-  before→after code/diff, and `Verify`.** The moment you're telling them *what to
-  actually change*, the comedy stops cold. These are precise, correct, copy-pasteable
-  engineering. A roast with a wrong or hand-wavy fix is worse than no roast — it reads as
-  "this tool is all mouth." Keep these byte-for-byte as professional as a senior review.
+**Savage everywhere a human reads prose — not just the hero.** Carry 假夸真损 through:
+- the `verdict_quip` and hero prose
+- **every section intro** (one praise-then-stab line under each `┏━━ banner ━━┓`)
+- each finding **headline** + its 1–2 line roast lead
+- the **findings table `Issue` column** — phrase each as a small praise-then-stab barb
+  ("Auth wide open, but at least it's *consistently* wide open"), not a flat label
+- the **dimension table `Status` column** — let the passes gloat and the fails sting
+  ("A — flawless, show-off" / "C — so close, so exposed")
+- **every minor line** — the one-liner fix gets a barb too ("`.env` un-ignored — one
+  `git add .` from a very bad day")
+
+- 🧊 **Dead serious, zero jokes — the ONLY exceptions:** **`Evidence`, `Root cause`,
+  `The fix`, the before→after code/diff, and `Verify`.** The moment you're telling them
+  *what to actually change*, the comedy stops cold. These are precise, correct,
+  copy-pasteable engineering. A roast with a wrong or hand-wavy fix is worse than no roast
+  — it reads as "this tool is all mouth." Keep these byte-for-byte as professional as a
+  senior review. (Filed GitHub issues in Step 9 also stay professional in the body.)
 
 So each must-fix block is **savage headline + roast → then a hard pivot to clean,
 professional remediation.** The whiplash is the point: it's funny *and* it's right.
+
+**The quip and every barb are GENERATED, never templated.** `"Almost shippable.
+Attackers will love it."` is *this* scan's quip — it fits tdoc because tdoc is one step
+from launch and its blockers are an open attack surface. It is **not** a stock line to
+reuse. Every run regenerates the `verdict_quip` (and every section barb) from *that* repo's
+actual result: the praise comes from what that repo genuinely got right, the stab names
+that repo's worst real blocker. A "Do not launch" repo with a leaked key gets a different
+quip from an "Almost there" repo with a missing health check. If the quip would read the
+same for two different repos, it's too generic — rewrite it to name something only *this*
+scan found. The four-persona table above is a *calibration* of voice, not a script.
 
 Each module's §5 supplies the technical substance (rule, evidence shape, fix); you supply
 the savage wrapper around the diagnosis, and leave the fix/verify text straight.
