@@ -286,53 +286,99 @@ conversation (e.g. the First Tree app), the agent posts this markdown directly i
 chat. It must stand alone: complete, scannable, and ending with the fix offer that
 drives the funnel. Render every section from the JSON; do not summarize away findings.
 
-**Craft it as carefully as a designed report — being markdown is no excuse to do
-less.** Use the full expressive range markdown gives you (tables, bold, headings,
-letter grades, status emoji, code fences for `file:line` and fix snippets, rules) so
-the chat report is as rich and scannable as a polished web page. Do **not** flatten it
-to a plain bullet list.
+**Make it look like a designed report — a markdown chat surface should rival the
+polish of an HTML scorecard.** This is the product's first impression; treat the
+formatting as part of the work, not an afterthought. Aim for "rich but portable":
+lean on emoji grade badges, a blockquote hero band, tables, score bars, code fences,
+collapsible `<details>`, and horizontal rules. The **only** raw HTML allowed is
+`<details>`/`<summary>` (universally supported) — no styled `<div>`, no inline CSS,
+no `<img>` shields (they degrade in chat renderers). Everything else is pure markdown.
+
+#### The visual vocabulary (use these consistently)
+
+- **Grade badge glyph** — pair every letter grade with a colored disc so it reads at a
+  glance: `A → 🟢` · `B → 🟢` · `C → 🟠` · `F → 🔴` · `– (n/a) → ⚪`. Always write the
+  glyph then the bold letter: `🟠 **C**`.
+- **Priority badge** — fatal → `🔴 Critical` · serious → `🟠 High` · minor → `🟡 Medium`.
+- **Confidence glyph** — `confirmed → ✅ confirmed` · `needs-check → ⚠️ needs-check`.
+  Never show a bare `needs-check`; the glyph signals "we couldn't fully verify this."
+- **Score bar** — a 10-cell block bar built from `█` (filled) and `░` (empty) to render
+  a 0–100 readiness score visually, e.g. `` `███████░░░` 69 ``. Derive the overall
+  score deterministically from the `findings`: start at 100 and subtract a penalty per
+  finding — fatal 40, serious 15, minor 4 — but **halve the penalty for any
+  `needs-check` finding** (we couldn't confirm the problem is real, so it shouldn't dock
+  as hard as a confirmed one). Floor at 0; fill cells = `round(score/10)`. This keeps a
+  repo whose only issues are unverifiable edge-config items from scoring punishingly low.
+  Per dimension, a 5-cell bar
+  `▓`/`░` keyed off its grade (A→5, B→4, C→2, F→1, –→0 cells) gives the table a
+  mini-chart feel. These bars are the markdown stand-in for the HTML report's rings.
 
 **Grade mapping (overall + per dimension), so the report carries grades.** Overall:
 `Ready to launch → A` · `Almost there → B` · `Not yet → C` · `Do not launch → F`.
 Per dimension (worst finding in that vertical): no findings / pass → **A** · worst is
 minor → **B** · worst is serious → **C** · worst is fatal → **F** · `n/a` → **–**.
-Priority labels: fatal → 🔴 Critical · serious → 🟠 High · minor → 🟡 Medium.
 
-1. **Headline — grade + verdict + tier.** e.g.
-   `## 🟠 Grade C — Not yet · judged at Launch-ready level`. One sentence of plain
-   context at `comm_level` (what the verdict means for *this* repo, the scanned `repo`
-   slug named explicitly).
-2. **At-a-glance line.** `**Recommendations: N** · 🔴 X fatal · 🟠 Y serious · 🟡 Z minor · – W n/a`.
+#### Section order
+
+1. **Hero band — a blockquote callout, not a bare heading.** Open with a `>`-quoted
+   block so it renders as a distinct card at the top, e.g.
+
+   ```
+   > # 🟠 C · Not yet
+   > **serenakeyitan/tdoc** — judged at **Launch-ready** level
+   > `███████░░░` **70 / 100** · 🔴 0 · 🟠 2 · 🟡 6
+   ```
+
+   Line 1: grade glyph + letter + verdict. Line 2: the scanned `repo` slug (named
+   explicitly) + the tier. Line 3: the score bar + score + severity tally. Follow the
+   band with **one** plain sentence at `comm_level` saying what the verdict means for
+   *this* repo.
+2. **At-a-glance line.** `**Recommendations: N** · 🔴 X Critical · 🟠 Y High · 🟡 Z Medium · ⚪ W n/a`.
 3. **If hard-capped:** one line stating the cap and why (which fatal/serious; if the
    run is `needs-check`-dominated on core authz, lead with the unverifiable surface —
    "I could not confirm your data is protected; verify this first" — never a
    reassuring "go check a dashboard").
-4. **Dimension grades** — a table of all 8 verticals with their letter grade and
-   one-line status: columns Dimension (full name) · Grade · Status (`pass` / `N fatal,
-   M serious…` / `N/A — why`). This gives an at-a-glance dimensional read.
-5. **Findings by priority** — a table sorted 🔴 Critical → 🟠 High → 🟡 Medium,
-   columns: Priority · Area (full vertical name) · Issue (`rule`) · Status
-   (`confidence`).
-6. **Must-fix detail** — for each fatal/serious finding, a `###` sub-section with the
-   priority badge in the heading, its `evidence` in a code fence (`file:line`), and a
-   **complete remediation**. The JSON `fix` field is a terse one-liner (the contract);
-   in the markdown you **expand it into a full fix** using the module's rule and the
-   actual evidence: (a) *what* the root problem is in one sentence, (b) *the concrete
-   change* — the exact file/setting and a code or config snippet in a fence showing the
-   before→after where it helps, (c) *how to verify* it's fixed (a command to run, a
-   header to curl, a test to add). Do not just restate the one-line `fix`. These are the
-   blockers — they get the most depth; aim for a short paragraph + snippet each.
-7. **Also noted** — the minors, each with evidence + fix, kept tighter (a list or
-   compact sub-sections).
-8. **The fix offer — the funnel closer.** End the report with one direct question:
-   **"Do you want to fix these?"** This is the conversion point: the user has just
-   seen the blockers in their own repo. If they say yes, the agent continues the same
-   conversation to apply the fixes (in the First Tree app, this is where login /
-   onboarding is triggered and the user's own plan continues the work). Do **not**
-   auto-apply fixes — wait for the yes.
+4. **`---` rule, then `### 📊 Dimension grades`** — a table of all 8 verticals, columns
+   **Dimension** (full name) · **Grade** (glyph + letter, centered) · **Score** (the
+   5-cell `▓`/`░` mini-bar) · **Status** (`pass` / `N serious, M minor` / `N/A — why`,
+   the n/a reason trimmed to fit one line — never truncated mid-word). Sort worst grade
+   first so the eye lands on problems.
+5. **`### 🎯 Findings by priority`** — a table sorted 🔴 Critical → 🟠 High → 🟡 Medium,
+   columns: **Priority** (badge) · **Area** (full vertical name) · **Issue** (`rule`,
+   tightened to a phrase if long) · **Confidence** (✅/⚠️ glyph + word).
+6. **`---` rule, then `### 🔧 Must-fix before launch`** — for each fatal/serious
+   finding, a `####` sub-section headed with the priority badge + area, then a
+   **structured remediation** with three bolded labels (this structure is mandatory —
+   do not collapse it back into one `Fix:` line):
+   - **Evidence** — the `evidence` `file:line` in a code fence.
+   - **Root cause** — one sentence: what's actually wrong and why it matters at this tier.
+   - **The fix** — the concrete change: exact file/setting, and a `diff`- or
+     language-fenced **before→after** snippet where it helps. Expand the terse JSON
+     `fix` into something the user could hand to an agent and have it act — do not just
+     restate it.
+   - **Verify** — a command to run, header to `curl`, or test to add that proves it's
+     fixed.
+
+   Put a `---` between consecutive must-fix sub-sections so each reads as its own card.
+7. **`### 📋 Also noted` (minors), inside a collapsed `<details>`** so the report stays
+   scannable. Header the `<summary>` with the count: `<summary><b>📋 Also noted (6)
+   minor items</b></summary>`. Inside, one compact `####` block per minor: area as the
+   heading, then `**Evidence**` (fenced) and `**Fix**` (one or two lines). Keep these
+   tighter than the must-fix blocks, but still structured — not a raw bullet dump.
+8. **`---` rule, then the fix offer — the funnel closer.** End the report with one
+   direct question on its own line, bold: **`> 👉 **Do you want me to fix these?**`**
+   (as a blockquote so it stands out as a call-to-action). This is the conversion
+   point: the user has just seen the blockers in their own repo. If they say yes, the
+   agent continues the same conversation to apply the fixes (in the First Tree app,
+   this is where login / onboarding is triggered and the user's own plan continues the
+   work). Do **not** auto-apply fixes — wait for the yes.
 
 The report is **markdown-only** — it renders directly in the chat conversation. The
-JSON artifact remains the source of truth this markdown is rendered from.
+JSON artifact remains the source of truth this markdown is rendered from; the glyphs,
+bars, and grades above are presentation derived from it, never new data.
+
+See [`docs/example-report.md`](../../../docs/example-report.md) for a full worked
+example of this shape rendered from a real scan (use it as the formatting reference).
 
 ## Step 8 — Communication level (from Q5)
 
