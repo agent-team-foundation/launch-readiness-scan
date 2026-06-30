@@ -326,7 +326,7 @@ no `<img>` shields (they degrade in chat renderers). Everything else is pure mar
   Make all banners the **same total width** (pad the trailing `━` so each line is equal
   length — e.g. 47 chars), uppercase the title, and keep the leading section emoji.
   The banner *replaces* the `### Heading` for that section. Do **not** banner the hero
-  (it stays the blockquote band) or the collapsed minors (the `<details>` is its own
+  (it stays the boxed hero card) or the collapsed minors (the `<details>` is its own
   card); a banner is for the three mid-report sections only.
 
 **Grade mapping (overall + per dimension), so the report carries grades.** Overall:
@@ -336,21 +336,34 @@ minor → **B** · worst is serious → **C** · worst is fatal → **F** · `n/
 
 #### Section order
 
-1. **Hero band — a blockquote callout, not a bare heading.** Open with a `>`-quoted
-   block so it renders as a distinct card at the top, e.g.
+1. **Hero card — a boxed scorecard, not a bare heading.** Open with a drawn box-art
+   card inside a ` ``` ` code fence (the fence is required so the `╔═╗║╚╝` borders stay
+   monospace), with a small inner box around the big letter grade — this is the
+   markdown analogue of the HTML report's grade ring. e.g.
 
    ```
-   > # 🟠 C · Not yet
-   > **serenakeyitan/tdoc** — judged at **Launch-ready** level
-   > `███████░░░` **70 / 100** · 🔴 0 · 🟠 2 · 🟡 6
+   ╔══════════════════════════════════════════════╗
+   ║                                              ║
+   ║   LAUNCH READINESS            ┌─────────┐    ║
+   ║   serenakeyitan/tdoc          │    C    │    ║
+   ║   Launch-ready tier           └─────────┘    ║
+   ║                                              ║
+   ║   ███████░░░   69 / 100   ·   Not yet        ║
+   ║   0 Critical   2 High   6 Medium   1 n/a     ║
+   ╚══════════════════════════════════════════════╝
    ```
 
-   Line 1: grade glyph + letter + verdict. Line 2: the scanned `repo` slug (named
-   explicitly) + the tier. Line 3: the score bar + score + severity tally. Follow the
-   band with **one** plain sentence at `comm_level` saying what the verdict means for
-   *this* repo.
-2. **At-a-glance line.** `**Recommendations: N** · 🔴 X Critical · 🟠 Y High · 🟡 Z Medium · ⚪ W n/a`.
-3. **If hard-capped:** one line stating the cap and why (which fatal/serious; if the
+   Contents: the scanned `repo` slug (named explicitly), the tier, the big letter grade
+   in the inner box, the score bar + score + verdict, and the severity tally.
+   **Alignment is mandatory and load-bearing: every line between the borders must be the
+   same display width so the right `║` lines up.** Because emoji render two cells wide
+   and break box alignment, **use NO emoji inside the card** — plain `0 Critical
+   2 High …` counts, not `🔴 0`. (Emoji are fine everywhere else — tables, banners,
+   findings — just never inside a drawn box.) Pick a fixed inner width (~46) and pad each
+   line to it. Follow the card with **one** plain sentence at `comm_level` saying what
+   the verdict means for *this* repo. (The recommendation/severity counts live in the
+   card, so there is no separate at-a-glance line.)
+2. **If hard-capped:** one line stating the cap and why (which fatal/serious; if the
    run is `needs-check`-dominated on core authz, lead with the unverifiable surface —
    "I could not confirm your data is protected; verify this first" — never a
    reassuring "go check a dashboard").
@@ -404,13 +417,13 @@ minor → **B** · worst is serious → **C** · worst is fatal → **F** · `n/
    minor items</b></summary>`. Inside, one compact `####` block per minor: area as the
    heading, then `**Evidence**` (fenced) and `**Fix**` (one or two lines). Keep these
    tighter than the must-fix blocks, but still structured — not a raw bullet dump.
-8. **`---` rule, then the fix offer — the funnel closer.** End the report with one
-   direct question on its own line, bold: **`> 👉 **Do you want me to fix these?**`**
-   (as a blockquote so it stands out as a call-to-action). This is the conversion
-   point: the user has just seen the blockers in their own repo. If they say yes, the
-   agent continues the same conversation to apply the fixes (in the First Tree app,
-   this is where login / onboarding is triggered and the user's own plan continues the
-   work). Do **not** auto-apply fixes — wait for the yes.
+8. **`---` rule, then the fix offer — the closer.** End the report with one direct
+   question on its own line, bold, as a blockquote so it stands out as a call-to-action:
+   **`> 👉 **Do you want me to fix these?**`**. This is the conversion point: the user
+   has just seen the blockers in their own repo. Keep it product-neutral — just the
+   question, no mention of any specific product, app, sign-in, or onboarding. If they
+   say yes, the agent continues the same conversation to apply the fixes. Do **not**
+   auto-apply fixes — wait for the yes.
 
 The report is **markdown-only** — it renders directly in the chat conversation. The
 JSON artifact remains the source of truth this markdown is rendered from; the glyphs,

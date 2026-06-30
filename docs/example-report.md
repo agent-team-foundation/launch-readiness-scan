@@ -1,10 +1,17 @@
-> # 🟠 C · Not yet
-> **serenakeyitan/tdoc** — judged at **Launch-ready** level
-> `███████░░░` **69 / 100** · 🔴 0 · 🟠 2 · 🟡 6
+```
+╔══════════════════════════════════════════════╗
+║                                              ║
+║   LAUNCH READINESS            ┌─────────┐    ║
+║   serenakeyitan/tdoc          │    C    │    ║
+║   Launch-ready tier           └─────────┘    ║
+║                                              ║
+║   ███████░░░   69 / 100   ·   Not yet        ║
+║   0 Critical   2 High   6 Medium   1 n/a     ║
+║                                              ║
+╚══════════════════════════════════════════════╝
+```
 
 Your code carries **no confirmed launch-blockers** — both serious items are edge-config dependent (`⚠️ needs-check`): security headers on served docs, and a missing rate limiter on the device-flow auth endpoints. Verify those two at your Cloudflare edge and you're launch-ready. *Unchanged from prior scan.*
-
-**Recommendations: 9** · 🔴 0 Critical · 🟠 2 High · 🟡 6 Medium · ⚪ 1 n/a
 
 ---
 
@@ -37,6 +44,8 @@ Your code carries **no confirmed launch-blockers** — both serious items are ed
 | Error Handling | 🟢 **A** | `▓▓▓▓▓` | pass |
 | Tests & CI | 🟢 **A** | `▓▓▓▓▓` | pass |
 | Performance | ⚪ **–** | `░░░░░` | N/A — Scale-only vertical; judged at Launch-ready |
+
+---
 
 ```
 ┏━━ 🎯 FINDINGS BY PRIORITY ━━━━━━━━━━━━━━━━━━━┓
