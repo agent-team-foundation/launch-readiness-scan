@@ -338,11 +338,34 @@ minor → **B** · worst is serious → **C** · worst is fatal → **F** · `n/
    run is `needs-check`-dominated on core authz, lead with the unverifiable surface —
    "I could not confirm your data is protected; verify this first" — never a
    reassuring "go check a dashboard").
-4. **`---` rule, then `### 📊 Dimension grades`** — a table of all 8 verticals, columns
-   **Dimension** (full name) · **Grade** (glyph + letter, centered) · **Score** (the
-   5-cell `▓`/`░` mini-bar) · **Status** (`pass` / `N serious, M minor` / `N/A — why`,
-   the n/a reason trimmed to fit one line — never truncated mid-word). Sort worst grade
-   first so the eye lands on problems.
+4. **`---` rule, then `### 📊 Dimension grades`.** Lead this section with an
+   **at-a-glance overview chart**, then the detail table (chart = overall impression,
+   table = the specifics). Both list the same 8 verticals sorted worst-grade-first.
+
+   **The overview chart** — a horizontal bar "radar" inside a ` ``` ` code fence (the
+   fence is required so the monospace alignment holds). One row per vertical: a
+   left-aligned name (pad to a fixed width), a **10-cell `█`/`░` bar**, and the letter
+   grade. Bar fill by grade: `A→9 · B→7 · C→5 · F→1 · –→0` cells. Header the fence with
+   the `repo` slug + overall score + grade; foot it with a `0 · 50 · 100` axis so the
+   bars read as percentages. This is the markdown analogue of the HTML report's radar /
+   ring cluster — one glance shows the whole shape. Example:
+
+   ```
+   8-Dimension Readiness — owner/repo                  69 / 100 · Grade C
+
+     Error Handling    █████████░  A
+     Tests & CI        █████████░  A
+     Secrets & Creds   ███████░░░  B
+     Input & Data      █████░░░░░  C
+     Performance       ░░░░░░░░░░  –
+                       └────┴────┘
+                       0   50  100
+   ```
+
+   **The detail table** — all 8 verticals, columns **Dimension** (full name) · **Grade**
+   (glyph + letter, centered) · **Score** (the 5-cell `▓`/`░` mini-bar) · **Status**
+   (`pass` / `N serious, M minor` / `N/A — why`, the n/a reason trimmed to fit one line
+   — never truncated mid-word). Same worst-first sort as the chart.
 5. **`### 🎯 Findings by priority`** — a table sorted 🔴 Critical → 🟠 High → 🟡 Medium,
    columns: **Priority** (badge) · **Area** (full vertical name) · **Issue** (`rule`,
    tightened to a phrase if long) · **Confidence** (✅/⚠️ glyph + word).

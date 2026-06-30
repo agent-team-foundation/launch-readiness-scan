@@ -10,6 +10,21 @@ Your code carries **no confirmed launch-blockers** — both serious items are ed
 
 ### 📊 Dimension grades
 
+```
+8-Dimension Readiness — serenakeyitan/tdoc            69 / 100 · Grade C
+
+  Error Handling    █████████░  A
+  Tests & CI        █████████░  A
+  Secrets & Creds   ███████░░░  B
+  Auth & Access     ███████░░░  B
+  Observability     ███████░░░  B
+  Input & Data      █████░░░░░  C
+  Deploy Config     █████░░░░░  C
+  Performance       ░░░░░░░░░░  –
+                    └────┴────┘
+                    0   50  100
+```
+
 | Dimension | Grade | Score | Status |
 |---|:--:|:--|---|
 | Input & Data Safety | 🟠 **C** | `▓▓░░░` | 1 serious, 1 minor |
