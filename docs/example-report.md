@@ -5,13 +5,14 @@
 ║   serenakeyitan/tdoc          │    C    │    ║
 ║   Launch-ready tier           └─────────┘    ║
 ║                                              ║
-║   ███████░░░   69 / 100   ·   Not yet        ║
-║   0 Critical   2 High   6 Medium   1 n/a     ║
+║   ███████░░░   71 / 100   ·   Not yet        ║
+║   "Almost shippable. Attackers will love it."║
+║   0 Critical   2 High   5 Medium   1 n/a     ║
 ║                                              ║
 ╚══════════════════════════════════════════════╝
 ```
 
-Good news: nothing in your code is actively on fire. Bad news: you left two doors wide open and taped a "please don't" note on each — your auth endpoints have no rate limiter and your served docs ship with zero security headers. "It's fine, it's behind Cloudflare" is doing a lot of unpaid labor in that sentence. Verify those two at the edge or they graduate from `needs-check` to `incident`. *Unchanged from last scan — so is the procrastination.*
+Good news: nothing in your code is actively on fire — you even fixed the upload-token compare to be timing-safe since last scan. Gold star. Bad news: that's one lock on a house with two doors taken off the hinges. Your auth endpoints have no rate limiter and your served docs ship with zero security headers. "It's fine, it's behind Cloudflare" is doing a lot of unpaid labor in that sentence. Verify those two at the edge or they graduate from `needs-check` to `incident`.
 
 ---
 

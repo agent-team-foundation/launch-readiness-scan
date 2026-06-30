@@ -269,6 +269,7 @@ re-scan read **only the JSON** — Markdown is a human-only leaf.
   "tier_source": "calibration | upgraded-by-detection",
   "verdict": "Ready to launch | Almost there | Not yet | Do not launch",
   "verdict_reason": "<one line, e.g. '1 serious finding in auth'>",
+  "verdict_quip": "<praise-then-stab one-liner in report_lang; ≤~46 display cells, no emoji; Step 8 假夸真损>",
   "calibration": { "scale": "...", "data": "...", "stage": "...",
                    "type": "..." },                         // captured answers (Q1-Q4)
   "verticals": [
@@ -370,20 +371,29 @@ minor → **B** · worst is serious → **C** · worst is fatal → **F** · `n/
    ║   serenakeyitan/tdoc          │    C    │    ║
    ║   Launch-ready tier           └─────────┘    ║
    ║                                              ║
-   ║   ███████░░░   69 / 100   ·   Not yet        ║
-   ║   0 Critical   2 High   6 Medium   1 n/a     ║
+   ║   ███████░░░   71 / 100   ·   Not yet        ║
+   ║   "Almost shippable. Attackers will love it."║
+   ║   0 Critical   2 High   5 Medium   1 n/a     ║
    ╚══════════════════════════════════════════════╝
    ```
 
    Contents: the scanned `repo` slug (named explicitly), the tier, the big letter grade
-   in the inner box, the score bar + score + verdict, and the severity tally.
+   in the inner box, the score bar + score + verdict, the **`verdict_quip`** one-line
+   review, and the severity tally.
+   **The `verdict_quip` line** is the praise-then-stab one-liner (Step 8 — 假夸真损):
+   fake-praise the near-pass, then stab the worst blocker, in `report_lang`, localized
+   not translated. It sits between the verdict line and the tally.
    **Alignment is mandatory and load-bearing: every line between the borders must be the
    same display width so the right `║` lines up.** Because emoji render two cells wide
    and break box alignment, **use NO emoji inside the card** — plain `0 Critical
    2 High …` counts, not `🔴 0`. (Emoji are fine everywhere else — tables, banners,
-   findings — just never inside a drawn box.) Pick a fixed inner width (~46) and pad each
-   line to it. Follow the card with **one savage sentence** (Step 8 voice) that names
-   what the verdict means for *this* repo — the opening jab that sets the tone. (The
+   findings — just never inside a drawn box.) The `verdict_quip` is also subject to this:
+   keep it pure-ASCII/CJK text (no emoji), and because CJK glyphs render two cells wide,
+   **measure display width** (e.g. `east_asian_width` W/F = 2 cells) and trim the quip so
+   the padded line equals the fixed inner width — a quip that's one cell too long silently
+   breaks the right border. Pick a fixed inner width (~46) and pad each line to it.
+   Follow the card with **one or two sentences of hero prose** (Step 8 voice,
+   praise-then-stab) that concede what's real, then pivot to the open doors. (The
    recommendation/severity counts live in the card, so there is no separate at-a-glance
    line.)
 2. **If hard-capped:** one line stating the cap and why (which fatal/serious; if the
@@ -483,6 +493,32 @@ limiter") — **never the person** ("you're a bad developer", "you clearly don't
 No insults aimed at the human. Punch at the artifact; the human is the one you're trying
 to convert, not humiliate. Keep it the kind of savage someone screenshots *about their
 own repo* and laughs, not the kind that makes them close the tab.
+
+**The signature move — praise-then-stab (假夸真损).** This is the *structure* of the
+whole diagnosis, not a one-off line. Every roast beat hands the reader a compliment, then
+twists it into the exact vulnerability: **fake praise → real cut, and the cut names a
+specific bug.** "You even fixed the timing-safe compare — gold star. One lock, on a house
+with the front door taken off." "Almost shippable. The attackers will love it." The praise
+makes the stab land; the stab has to point at a real `file:line` finding, never a generic
+sneer. A cut that doesn't name a concrete flaw is just noise — cut it.
+
+Three places the praise-then-stab structure must appear:
+- **`verdict_quip`** — the one-line review *inside* the scorecard (see Step 6 / the hero
+  card spec). Fake-praise the near-pass, then stab the worst blocker. Localized per
+  `report_lang`, not translated: each language gets its own native praise-then-stab with
+  the joke grown from the bug (deadpan EN, 阴阳怪气 ZH, 慇懃無礼 JP, drama ES) — but kept
+  **concise and aggressive**, one breath, no pile-on of unrelated culture references.
+- **the hero prose** — open by conceding something real (it builds, it's close, one thing
+  got fixed), then pivot to the open doors.
+- **each finding headline** — the compliment-shaped setup that turns out to be the wound
+  ("Congrats — you built a free brute-force playground": the "congrats" is the fake praise,
+  the playground is the no-rate-limiter stab).
+
+**Keep the joke welded to the bug, not the culture.** Localize the *flavor* of the cut
+(how that culture is sarcastic), but the punchline must still describe the technical fact —
+"no rate limiter = a charity open 24/7" works in every language because the metaphor *is*
+the vulnerability. Drop any culture in-joke that doesn't also describe the flaw; one sharp
+welded line beats five clever unrelated ones.
 
 **Where the voice goes — and where it absolutely doesn't:**
 
