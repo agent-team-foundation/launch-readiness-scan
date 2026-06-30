@@ -15,7 +15,7 @@
 ╚════════════════════════════════════════════════════════╝
 ```
 
-Good news: nothing in your code is actively on fire — you even fixed the upload-token compare to be timing-safe since last scan. Gold star. Bad news: that's one lock on a house with two doors taken off the hinges. Your auth endpoints have no rate limiter and your served docs ship with zero security headers. "It's fine, it's behind Cloudflare" is doing a lot of unpaid labor in that sentence. Verify those two at the edge or they graduate from `needs-check` to `incident`.
+Oh, *brilliant.* Timing-safe token compare, CodeQL in CI, 23 try/catch pairs, a real offline test suite — you clearly know how to lock a door. Which makes it all the more impressive that you fitted that gorgeous lock to a house with two side doors taken clean off the hinges. No rate limiter on auth, zero security headers on served docs. "It's behind Cloudflare" is doing a lot of unpaid overtime in that sentence. Verify those two at the edge or they graduate from `needs-check` to `incident`.
 
 ---
 
@@ -23,8 +23,10 @@ Good news: nothing in your code is actively on fire — you even fixed the uploa
 ┏━━ 📊 DIMENSION GRADES ━━━━━━━━━━━━━━━━━━━━━━━┓
 ```
 
+*Look at this report card. Five solid grades and two doors held open for strangers — you're the honor student who forgot to wear pants to graduation.*
+
 ```
-8-Dimension Readiness — serenakeyitan/tdoc            69 / 100 · Grade C
+8-Dimension Readiness — serenakeyitan/tdoc           71 / 100 · Grade C
 
   Error Handling    █████████░  A
   Tests & CI        █████████░  A
@@ -40,14 +42,14 @@ Good news: nothing in your code is actively on fire — you even fixed the uploa
 
 | Dimension | Grade | Score | Status |
 |---|:--:|:--|---|
-| Input & Data Safety | 🟠 **C** | `▓▓░░░` | 1 serious, 1 minor |
-| Deploy Config | 🟠 **C** | `▓▓░░░` | 1 serious, 1 minor |
-| Secrets & Credentials | 🟢 **B** | `▓▓▓▓░` | 1 minor |
-| Authentication & Access | 🟢 **B** | `▓▓▓▓░` | 1 minor |
-| Observability | 🟢 **B** | `▓▓▓▓░` | 2 minor |
-| Error Handling | 🟢 **A** | `▓▓▓▓▓` | pass |
-| Tests & CI | 🟢 **A** | `▓▓▓▓▓` | pass |
-| Performance | ⚪ **–** | `░░░░░` | N/A — Scale-only vertical; judged at Launch-ready |
+| Input & Data Safety | 🟠 **C** | `▓▓░░░` | The door's open, but you swept the floor first |
+| Deploy Config | 🟠 **C** | `▓▓░░░` | Shipped to prod wearing no headers, very brave |
+| Secrets & Credentials | 🟢 **B** | `▓▓▓▓░` | Clean today — one `git add .` from front-page news |
+| Authentication & Access | 🟢 **B** | `▓▓▓▓░` | Timing-safe now! The 4 routes you remembered, anyway |
+| Observability | 🟢 **B** | `▓▓▓▓░` | You'll find out it broke. Eventually. From a user |
+| Error Handling | 🟢 **A** | `▓▓▓▓▓` | 23 try/catch pairs — genuinely, show-off |
+| Tests & CI | 🟢 **A** | `▓▓▓▓▓` | CodeQL *and* an offline suite. Teacher's pet |
+| Performance | ⚪ **–** | `░░░░░` | Not graded — survive launch first, then we'll talk |
 
 ---
 
@@ -55,16 +57,17 @@ Good news: nothing in your code is actively on fire — you even fixed the uploa
 ┏━━ 🎯 FINDINGS BY PRIORITY ━━━━━━━━━━━━━━━━━━━┓
 ```
 
+*The good news is there are only two real blockers. The bad news is both of them are "anyone with a keyboard."*
+
 | Priority | Area | Issue | Confidence |
 |---|---|---|---|
-| 🟠 High | Input & Data Safety | Auth/OTP endpoints exposed without a rate limiter | ⚠️ needs-check |
-| 🟠 High | Deploy Config | Security headers not set on served documents | ⚠️ needs-check |
-| 🟡 Medium | Secrets & Credentials | `.env*` not in `.gitignore` (none tracked — hygiene) | ✅ confirmed |
-| 🟡 Medium | Authentication & Access | Guard on `/api/upload` not confirmed | ⚠️ needs-check |
-| 🟡 Medium | Input & Data Safety | Stored data written to a DOM sink without encoding | ⚠️ needs-check |
-| 🟡 Medium | Observability | No server-side error tracker wired | ✅ confirmed |
-| 🟡 Medium | Observability | Liveness-only health check, no readiness route | ⚠️ needs-check |
-| 🟡 Medium | Deploy Config | Wildcard CORS (non-credentialed public-API shape) | ⚠️ needs-check |
+| 🟠 High | Input & Data Safety | Auth endpoints open 24/7, no bouncer, free refills | ⚠️ needs-check |
+| 🟠 High | Deploy Config | You publish HTML and forgot the headers exist | ✅ confirmed |
+| 🟡 Medium | Secrets & Credentials | `.env` un-ignored — a future faceplant pre-loaded | ✅ confirmed |
+| 🟡 Medium | Input & Data Safety | Author HTML served raw — self-XSS, but make it cozy | ⚠️ needs-check |
+| 🟡 Medium | Deploy Config | CORS says `*` — everyone's invited, hope that's intentional | ✅ confirmed |
+| 🟡 Medium | Authentication & Access | 4 routes guarded; the 5th is a future surprise | ⚠️ needs-check |
+| 🟡 Medium | Observability | Errors go to a log nobody's reading | ✅ confirmed |
 
 ---
 
@@ -72,16 +75,18 @@ Good news: nothing in your code is actively on fire — you even fixed the uploa
 ┏━━ 🔧 MUST-FIX BEFORE LAUNCH ━━━━━━━━━━━━━━━━━┓
 ```
 
+*Two things stand between you and an A. Here's the part where I stop joking and tell you exactly how to close them.*
+
 #### 🟠 Congrats — you built a free brute-force playground
 
 `/api/auth/device/start` has no rate limiter, no gatekeeper, nothing. It's not an auth endpoint, it's a charity: open 24/7, unlimited servings, welcoming every stranger who'd like to grind your GitHub Device Flow quota into dust. The attacker doesn't even need a brain — `while true` is longer than your defense code. "But I only have a few users" — sure, right up until someone `curl`s it eight million times.
 
 **Evidence**
 ```
-worker/worker.js:1560 — POST /api/auth/device/start
-worker/worker.js:1579 — POST /api/auth/device/poll
+worker/worker.js:1631 — POST /api/auth/device/start
+worker/worker.js:1650 — POST /api/auth/device/poll
 proxy GitHub Device Flow with no rate limiter wired
-(searched worker.js + wrangler.toml.template: no KV/DO per-IP cap, no edge rule)
+(searched worker.js + wrangler.toml: no KV/DO per-IP cap, no edge rule)
 ```
 
 **Root cause** — Unthrottled auth endpoints let an attacker brute-force device codes or burn your GitHub Device Flow quota; at Launch-ready, any public auth surface needs a per-IP + per-account + global cap.
@@ -107,8 +112,8 @@ You're an HTML publisher whose served docs ship with zero security headers — n
 
 **Evidence**
 ```
-worker/worker.js:36 — html()/doc-view responses set Content-Type but no
-CSP / X-Frame-Options / X-Content-Type-Options / Referrer-Policy / HSTS;
+worker/worker.js:1616 — doc-serve / fork-export Response sets Content-Type
+only; no CSP / X-Frame-Options / X-Content-Type-Options / Referrer-Policy / HSTS;
 worker serves author HTML on its own origin (clickjacking/MIME-sniff in scope)
 ```
 
@@ -134,15 +139,17 @@ worker serves author HTML on its own origin (clickjacking/MIME-sniff in scope)
 
 ### 📋 Also noted (5) minor items
 
-**Secrets & Credentials** — `.gitignore:0` — `.env` is not git-ignored (none tracked — `git ls-files` clean); add `.env*` to `.gitignore` so a future secret-bearing dotenv can't be committed by accident.
+*The stuff that won't sink you today — just the splinters you'll swear at later.*
 
-**Input & Data Safety** — `worker/worker.js:1610` — author-supplied published HTML is served verbatim from R2 (intended; reader comments/logins ARE escaped — self-XSS on the author's own tenant, not cross-user); accepted on a single-owner worker, isolate to a per-author origin if multi-author publishing is added.
+**Secrets & Credentials** — your `.gitignore` is one `.env*` line short of a very public apology tour (`.gitignore:0`, none tracked yet); add `.env` / `.env*` before the dotenv with the keys finds its way into a commit.
 
-**Deploy Config** — `worker/worker.js:19` — `Access-Control-Allow-Origin: '*'` WITHOUT Allow-Credentials (session is a cookie, no cross-origin cookie attaches — public, non-credentialed shape); leave as-is if intentionally public, never pair `'*'` with Allow-Credentials.
+**Input & Data Safety** — author HTML is served verbatim from R2, which is "fine" the way leaving your diary on the kitchen table is fine because it's *your* kitchen (`worker/worker.js:1610`; reader comments/logins ARE escaped — self-XSS on the author's own tenant, not cross-user); accepted on a single-owner worker, isolate to a per-author origin if you ever add multi-author publishing.
 
-**Authentication & Access** — `worker/worker.js:1774,1859,1907,1981` — `requireUploadAuth` guards the 4 mutating routes found; add a default-deny test so a new unguarded route fails CI.
+**Deploy Config** — `Access-Control-Allow-Origin: '*'` with no Allow-Credentials, i.e. the door's wide open but there's nothing worth stealing behind it *yet* (`worker/worker.js:19`); leave as-is if the API is meant to be public, just never marry `'*'` to Allow-Credentials.
 
-**Observability** — `worker/worker.js:88` — no error-tracking provider; errors surface only via `console.error` in `wrangler tail` (advisory at Launch-ready); optional: wire a Workers error tracker (Sentry / Logpush).
+**Authentication & Access** — `requireUploadAuth` guards the 4 mutating routes I could find, which is great until route #5 ships without it and nobody notices (`worker/worker.js:1774,1859,1907,1981`); add a default-deny test so an unguarded route fails CI instead of failing in prod.
+
+**Observability** — your errors are confessing to an empty room (`console.error` + `wrangler tail` only, `worker/worker.js:88`); optional at this tier, but wire a Workers error tracker (Sentry / Logpush) so you hear about breakage before your users do.
 
 ---
 
@@ -163,8 +170,8 @@ Each `fatal`/`serious` finding is also filed as a GitHub issue in the scanned re
 >
 > **Evidence**
 > ```
-> worker/worker.js:1560 — POST /api/auth/device/start
-> worker/worker.js:1579 — POST /api/auth/device/poll
+> worker/worker.js:1631 — POST /api/auth/device/start
+> worker/worker.js:1650 — POST /api/auth/device/poll
 > proxy GitHub Device Flow with no rate limiter wired
 > ```
 >

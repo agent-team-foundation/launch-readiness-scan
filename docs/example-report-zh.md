@@ -17,7 +17,7 @@
 ╚════════════════════════════════════════════════════════╝
 ```
 
-好消息:你的代码没有正在着火,而且上次那个 upload-token 比较你居然真修了,现在 timing-safe 了,给你一朵小红花。坏消息:这是给一栋卸了两扇门的房子上了一把锁 —— auth 接口没有任何限流,对外的文档零安全头。"没事啦,前面有 Cloudflare 挡着"这句话承担了过多它扛不起的责任。这两个要么去边缘验掉,要么等着它们从 `needs-check` 升级成 `incident`。
+行,timing-safe 你修了、CodeQL 也进 CI 了、23 对 try/catch、还有一整套离线测试 —— 看得出你很会上锁。所以你把这么漂亮一把锁,装在一栋卸了两扇侧门的房子上,就更显本事了。auth 零限流,对外文档零安全头。"反正前面有 Cloudflare 挡着"这句话承担了过多它扛不起的责任。这两个要么去边缘验掉,要么等着它们从 `needs-check` 升级成 `incident`。
 
 ---
 
@@ -25,8 +25,10 @@
 ┏━━ 📊 DIMENSION GRADES ━━━━━━━━━━━━━━━━━━━━━━━┓
 ```
 
+*瞧瞧这张成绩单。五科漂亮分数,外加两扇为陌生人敞着的门 —— 你就是那个忘穿裤子来毕业典礼的优等生。*
+
 ```
-8-Dimension Readiness — serenakeyitan/tdoc            69 / 100 · Grade C
+8-Dimension Readiness — serenakeyitan/tdoc           71 / 100 · Grade C
 
   Error Handling    █████████░  A
   Tests & CI        █████████░  A
@@ -42,14 +44,14 @@
 
 | Dimension | Grade | Score | 说明 |
 |---|:--:|:--|---|
-| Input & Data Safety | 🟠 **C** | `▓▓░░░` | 1 个 serious、1 个 minor |
-| Deploy Config | 🟠 **C** | `▓▓░░░` | 1 个 serious、1 个 minor |
-| Secrets & Credentials | 🟢 **B** | `▓▓▓▓░` | 1 个 minor |
-| Authentication & Access | 🟢 **B** | `▓▓▓▓░` | 1 个 minor |
-| Observability | 🟢 **B** | `▓▓▓▓░` | 2 个 minor |
-| Error Handling | 🟢 **A** | `▓▓▓▓▓` | 通过 |
-| Tests & CI | 🟢 **A** | `▓▓▓▓▓` | 通过 |
-| Performance | ⚪ **–** | `░░░░░` | N/A —— Scale 级才查,此项按 Launch-ready 跳过 |
+| Input & Data Safety | 🟠 **C** | `▓▓░░░` | 门是开着的,不过你先把地扫干净了 |
+| Deploy Config | 🟠 **C** | `▓▓░░░` | 一件安全头没穿就上了 prod,挺勇的 |
+| Secrets & Credentials | 🟢 **B** | `▓▓▓▓░` | 今天是干净的 —— 离上头条就差一个 `git add .` |
+| Authentication & Access | 🟢 **B** | `▓▓▓▓░` | 现在 timing-safe 了!你记得的那 4 条路由,是的 |
+| Observability | 🟢 **B** | `▓▓▓▓░` | 你会知道它挂了的。早晚。从用户那儿 |
+| Error Handling | 🟢 **A** | `▓▓▓▓▓` | 23 对 try/catch —— 真的,炫技 |
+| Tests & CI | 🟢 **A** | `▓▓▓▓▓` | CodeQL 加离线套件。老师的宠儿 |
+| Performance | ⚪ **–** | `░░░░░` | 不评 —— 先活过上线,再谈这个 |
 
 ---
 
@@ -57,13 +59,17 @@
 ┏━━ 🎯 FINDINGS BY PRIORITY ━━━━━━━━━━━━━━━━━━━┓
 ```
 
+*好消息是真正的拦路虎只有两只。坏消息是这两只都叫"任何有键盘的人"。*
+
 | Priority | Area | 问题 | Confidence |
 |---|---|---|---|
-| 🟠 High | Input & Data Safety | auth 接口裸奔,没装限流 | ⚠️ needs-check |
-| 🟠 High | Deploy Config | 对外文档没设任何安全头 | ⚠️ needs-check |
-| 🟡 Medium | Secrets & Credentials | `.env*` 没进 `.gitignore`(暂无泄漏,纯卫生问题) | ✅ confirmed |
-| 🟡 Medium | Authentication & Access | `/api/upload` 的鉴权没确认到 | ⚠️ needs-check |
-| 🟡 Medium | Observability | 没接服务端错误追踪 | ✅ confirmed |
+| 🟠 High | Input & Data Safety | auth 接口 24 小时营业,没保安,免费续杯 | ⚠️ needs-check |
+| 🟠 High | Deploy Config | 你发布 HTML,然后忘了安全头这回事 | ✅ confirmed |
+| 🟡 Medium | Secrets & Credentials | `.env` 没忽略 —— 给未来的翻车预装好了 | ✅ confirmed |
+| 🟡 Medium | Input & Data Safety | 作者 HTML 逐字 serve —— self-XSS,但很温馨 | ⚠️ needs-check |
+| 🟡 Medium | Deploy Config | CORS 写 `*` —— 全世界都受邀,但愿是故意的 | ✅ confirmed |
+| 🟡 Medium | Authentication & Access | 守了 4 条路由;第 5 条是未来的惊喜 | ⚠️ needs-check |
+| 🟡 Medium | Observability | 错误写进了一个没人看的日志 | ✅ confirmed |
 
 ---
 
@@ -71,14 +77,16 @@
 ┏━━ 🔧 MUST-FIX BEFORE LAUNCH ━━━━━━━━━━━━━━━━━┓
 ```
 
+*只有两件事挡在你和 A 之间。下面这部分,我不开玩笑了,直接告诉你怎么把它们补上。*
+
 #### 🟠 恭喜!你给全世界开了一个免费的爆破靶场
 
 `/api/auth/device/start` —— 限流?没有。门卫?没有。一丝防备?没有。你不是写了个 auth 接口,你是写了个慈善项目:免费、无限量、24 小时营业,专门招待想刷爆你 GitHub 配额的陌生人。攻击者甚至不用动脑,`while true` 比你的防护代码还长。"可是我只有几个用户啊" —— 是的,在被人 `curl` 八百万次之前。
 
 **Evidence**
 ```
-worker/worker.js:1560 — POST /api/auth/device/start
-worker/worker.js:1579 — POST /api/auth/device/poll
+worker/worker.js:1631 — POST /api/auth/device/start
+worker/worker.js:1650 — POST /api/auth/device/poll
 proxy GitHub Device Flow with no rate limiter wired
 ```
 
@@ -103,15 +111,17 @@ for i in $(seq 1 15); do curl -s -o /dev/null -w "%{http_code}\n" https://<worke
 
 ### 📋 其余小问题(5 个)
 
-**Secrets & Credentials** — `.gitignore:0` — `.env` 没进 `.gitignore`(暂无 tracked,`git ls-files` 干净);把 `.env*` 加进去,免得哪天手滑把带密钥的 dotenv 提交上去。纯属防患。
+*今天不会要你命的那些 —— 只是你以后会骂街的那几根刺。*
 
-**Input & Data Safety** — `worker/worker.js:1610` — 已发布的作者 HTML 从 R2 逐字 serve(产品预期行为;读者评论/登录是转义过的 —— 是作者自己租户内的 self-XSS,不跨用户);单租户 worker 上可接受,若加多作者发布则隔离到 per-author origin。
+**Secrets & Credentials** — 你的 `.gitignore` 离一场非常公开的道歉巡演,就差一行 `.env*`(`.gitignore:0`,目前还没 tracked);趁那个带密钥的 dotenv 还没溜进某次 commit,赶紧把 `.env` / `.env*` 加上。
 
-**Deploy Config** — `worker/worker.js:19` — `Access-Control-Allow-Origin: '*'` 但没带 Allow-Credentials(session 是 cookie,跨域不会附带 —— public、非凭证 API 形态);若 API 本就公开则保持原样,永远别把 `'*'` 和 Allow-Credentials 配一起。
+**Input & Data Safety** — 作者 HTML 从 R2 逐字 serve,这种"没事"就跟"把日记摊在厨房桌上没事,因为是*你自己*的厨房"一个道理(`worker/worker.js:1610`;读者评论/登录是转义过的 —— 作者自己租户内的 self-XSS,不跨用户);单租户 worker 上可接受,哪天加多作者发布就隔离到 per-author origin。
 
-**Authentication & Access** — `worker/worker.js:1774,1859,1907,1981` — `requireUploadAuth` 守住了找到的 4 个变更路由;加一条 default-deny 测试,让新加的未守路由直接挂 CI。
+**Deploy Config** — `Access-Control-Allow-Origin: '*'` 没带 Allow-Credentials,也就是门大开着、但后面*暂时*没啥值得偷的(`worker/worker.js:19`);API 本就公开就保持原样,只是永远别把 `'*'` 和 Allow-Credentials 拜堂成亲。
 
-**Observability** — `worker/worker.js:88` — 没接服务端错误追踪,错误只能靠 `console.error` + `wrangler tail` 看到(Launch-ready 档属建议项);可选:接 Sentry / Logpush。
+**Authentication & Access** — `requireUploadAuth` 守住了我能找到的 4 条变更路由,这很好 —— 直到第 5 条没带它就上线、还没人发现(`worker/worker.js:1774,1859,1907,1981`);加一条 default-deny 测试,让未守路由挂在 CI 而不是挂在 prod。
+
+**Observability** — 你的错误正在对着一个空房间忏悔(只有 `console.error` + `wrangler tail`,`worker/worker.js:88`);这一档属可选,但接个 Workers 错误追踪(Sentry / Logpush),好让你比用户先知道哪儿坏了。
 
 ---
 
