@@ -520,6 +520,37 @@ Three places the praise-then-stab structure must appear:
 the vulnerability. Drop any culture in-joke that doesn't also describe the flaw; one sharp
 welded line beats five clever unrelated ones.
 
+**Worked examples — the four cultural personas (tdoc scan, same two blockers).** Each row
+is the *same* finding rendered in that language's native sarcasm. Note the persona differs
+but the cut always names the bug (no rate limiter / no security headers). Use these as the
+calibration target, not a script to copy:
+
+| Lang | Persona (how it cuts) | `verdict_quip` (假夸真损, fits the card) | Finding headline (no-rate-limiter blocker) |
+|---|---|---|---|
+| **EN** | deadpan, "oh *brilliant*" understatement | `"Almost shippable. Attackers will love it."` | **Congrats — you built a free brute-force playground** |
+| **ZH** | 阴阳怪气 + 相声捧逗 | `"快能上线了 —— 攻击者已经迫不及待了。"` | **恭喜!你给全世界开了一个免费的爆破靶场** |
+| **JP** | 慇懃無礼,丁寧語の刃(越客气越扎) | `「ほぼ出荷可。攻撃者は大喜びです。」` | **無料・無制限・年中無休の auth、開店しております** |
+| **ES** | drama latino, cariño que duele | `"Casi listo. Los atacantes, encantados."` | **Felicidades: montaste una barra libre para atacantes** |
+
+And the *roast lead* (the 1–2 lines under each headline) in each persona — all describing
+the **same** fact, "`/api/auth/device/start` has no rate limiter":
+
+- **EN:** "That's not an auth endpoint — it's an open bar. Free, unlimited, 24/7, serving
+  every stranger who fancies grinding your GitHub Device Flow quota to dust with one
+  `while(true)`. The attacker doesn't even need a brain; the loop is longer than your defenses."
+- **ZH:** "这不是 auth 接口,这是慈善:免费、不限量、24 小时营业,专门款待想用一行 `while(true)`
+  把你 GitHub Device Flow 配额刷成渣的陌生人。攻击者连脑子都不用动 —— 那个循环比你的防护代码还长。"
+- **JP:** "これは auth エンドポイントではなく、無料・無制限・年中無休のおもてなし施設でございます。
+  `while(true)` 一行で GitHub Device Flow のクォータを溶かし尽くしたい通りすがりの方を、心ゆくまで歓迎なさる仕様。
+  攻撃者に頭脳は不要——ループのほうが防御コードより長いので。"
+- **ES:** "Eso no es un endpoint de auth, es una barra libre: gratis, sin límite, 24/7,
+  atendiendo a todo desconocido que quiera derretirte la cuota de GitHub Device Flow con un
+  solo `while(true)`. El atacante ni piensa — el bucle es más largo que tus defensas."
+
+Same metaphor (charity / open bar / おもてなし施設 / barra libre), same bug, four cultures —
+**that** is the localization target. The `The fix` / `Verify` block under each stays English
+and identical (Cloudflare rate-rule or per-IP KV cap; `curl` the endpoint 15× and watch for `429`).
+
 **Where the voice goes — and where it absolutely doesn't:**
 
 - 🔥 **Savage:** the hero card framing, the `verdict_reason`, each finding's **headline**
