@@ -279,18 +279,60 @@ The frontend card is rendered by the existing landing-page UI from this JSON
 (`verdict`+`tier` → the headline band; `summary` → the dimension cards; `findings` →
 the must-fix rows) — the skill emits JSON, it does NOT generate HTML.
 
-### `scan-report.md` shape (rendered from the JSON, in order)
+### `scan-report.md` shape — the canonical chat report (rendered from the JSON, in order)
 
-1. **Verdict + tier** — e.g. "Not yet — judged at Launch-ready level" (bar explicit).
-2. **If hard-capped:** one line stating the cap and why (which fatal/serious; if the
+This markdown **is the report the user reads** — when the scan runs inside an agent
+conversation (e.g. the First Tree app), the agent posts this markdown directly into
+chat. It must stand alone: complete, scannable, and ending with the fix offer that
+drives the funnel. Render every section from the JSON; do not summarize away findings.
+
+**Craft it as carefully as a designed report — being markdown is no excuse to do
+less.** Use the full expressive range markdown gives you (tables, bold, headings,
+letter grades, status emoji, code fences for `file:line` and fix snippets, rules) so
+the chat report is as rich and scannable as a polished web page. Do **not** flatten it
+to a plain bullet list.
+
+**Grade mapping (overall + per dimension), so the report carries grades.** Overall:
+`Ready to launch → A` · `Almost there → B` · `Not yet → C` · `Do not launch → F`.
+Per dimension (worst finding in that vertical): no findings / pass → **A** · worst is
+minor → **B** · worst is serious → **C** · worst is fatal → **F** · `n/a` → **–**.
+Priority labels: fatal → 🔴 Critical · serious → 🟠 High · minor → 🟡 Medium.
+
+1. **Headline — grade + verdict + tier.** e.g.
+   `## 🟠 Grade C — Not yet · judged at Launch-ready level`. One sentence of plain
+   context at `comm_level` (what the verdict means for *this* repo, the scanned `repo`
+   slug named explicitly).
+2. **At-a-glance line.** `**Recommendations: N** · 🔴 X fatal · 🟠 Y serious · 🟡 Z minor · – W n/a`.
+3. **If hard-capped:** one line stating the cap and why (which fatal/serious; if the
    run is `needs-check`-dominated on core authz, lead with the unverifiable surface —
    "I could not confirm your data is protected; verify this first" — never a
    reassuring "go check a dashboard").
-3. **Must-fix before launch:** the fatal/serious items, each with evidence + a
-   one-line fix, at `comm_level`.
-4. **By vertical:** each applicable vertical with its status + top finding + evidence;
-   skipped verticals shown as `N/A — <why>`.
-5. **Next step:** offer the fix (see below) — do not auto-apply.
+4. **Dimension grades** — a table of all 8 verticals with their letter grade and
+   one-line status: columns Dimension (full name) · Grade · Status (`pass` / `N fatal,
+   M serious…` / `N/A — why`). This gives an at-a-glance dimensional read.
+5. **Findings by priority** — a table sorted 🔴 Critical → 🟠 High → 🟡 Medium,
+   columns: Priority · Area (full vertical name) · Issue (`rule`) · Status
+   (`confidence`).
+6. **Must-fix detail** — for each fatal/serious finding, a `###` sub-section with the
+   priority badge in the heading, its `evidence` in a code fence (`file:line`), and a
+   **complete remediation**. The JSON `fix` field is a terse one-liner (the contract);
+   in the markdown you **expand it into a full fix** using the module's rule and the
+   actual evidence: (a) *what* the root problem is in one sentence, (b) *the concrete
+   change* — the exact file/setting and a code or config snippet in a fence showing the
+   before→after where it helps, (c) *how to verify* it's fixed (a command to run, a
+   header to curl, a test to add). Do not just restate the one-line `fix`. These are the
+   blockers — they get the most depth; aim for a short paragraph + snippet each.
+7. **Also noted** — the minors, each with evidence + fix, kept tighter (a list or
+   compact sub-sections).
+8. **The fix offer — the funnel closer.** End the report with one direct question:
+   **"Do you want to fix these?"** This is the conversion point: the user has just
+   seen the blockers in their own repo. If they say yes, the agent continues the same
+   conversation to apply the fixes (in the First Tree app, this is where login /
+   onboarding is triggered and the user's own plan continues the work). Do **not**
+   auto-apply fixes — wait for the yes.
+
+The report is **markdown-only** — it renders directly in the chat conversation. The
+JSON artifact remains the source of truth this markdown is rendered from.
 
 ## Step 8 — Communication level (from Q5)
 
