@@ -8,15 +8,18 @@ Built as a lead-gen / value surface for [first-tree.ai](https://first-tree.ai).
 
 ## What it does
 
-1. **Calibrates** to your project by asking 2–3 short questions (expected scale, whether it
-   handles real user data, launch stage, project type, your engineering level). The answers pick
-   an **audit tier** and the **language** the report is written in.
-2. **Detects** what the project actually is and audits only the **applicable** verticals — no
+1. **Picks a language** — asks once what language you want the report in (中文 / English /
+   日本語 / …); all the human prose comes out in that language.
+2. **Calibrates** to your project by asking 2–3 short questions (expected scale, whether it
+   handles real user data, launch stage, project type). The answers pick an **audit tier**.
+3. **Detects** what the project actually is and audits only the **applicable** verticals — no
    fixed checklist, no inventing an auth finding for a static site.
-3. **Judges** each finding `fatal / serious / minor / pass` by per-tier rules, then maps findings
+4. **Judges** each finding `fatal / serious / minor / pass` by per-tier rules, then maps findings
    to a verdict with a deterministic decision function (repeatable, not a vibe score).
-4. **Produces a report artifact** — a machine-readable `scan-report.json` (the contract) plus a
-   human `scan-report.md`, written to `.production-scan/` in the scanned repo.
+5. **Produces a report** — a savage, screenshot-worthy scorecard (grades, a readiness score, the
+   blockers roasted) whose **fix instructions stay dead-serious and copy-pasteable** — plus a
+   machine-readable `scan-report.json` contract. It can also **file a GitHub issue per blocker**
+   in the scanned repo. The roast targets the code, never the coder.
 
 ## The three audit tiers
 

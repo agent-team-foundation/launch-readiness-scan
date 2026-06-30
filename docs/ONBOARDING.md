@@ -55,20 +55,24 @@ skill's triggers works:
 
 What happens, in order:
 
-1. **Calibration (2–3 short questions).** You'll be asked, in two small batches:
+1. **Language.** First you're asked what language to write the report in (中文 / English /
+   日本語 / …). All the human prose comes out in that language; the technical surface
+   (`file:line`, code, dimension names) stays English.
+2. **Calibration (2–3 short questions).** You'll be asked, in two small batches:
    - *Expected user scale* — under ~10 / hundreds / thousands+
    - *Handles real user data?* — none / emails+passwords / payments / PII
    - *Launch stage* — still building / preparing to launch / already live
-   - *(then)* project type / charging money, and your engineering level
-   You can stop after the first batch — questions 1–2 alone pick a valid tier. Your **engineering
-   level** sets how the report is worded (plain-language vs. file:line + CVE).
-2. **Tier selected.** Your answers map to **Hobby/Demo**, **Launch-ready** (default), or
+   - *(then)* project type / charging money
+   You can stop after the first batch — questions 1–2 alone pick a valid tier. (The report's
+   voice doesn't depend on your answers — every report is written in the same savage voice.)
+3. **Tier selected.** Your answers map to **Hobby/Demo**, **Launch-ready** (default), or
    **Scale/Commercial** — and if the code is riskier than your answers (e.g. a `users`+`password`
    table you didn't mention), the scan upgrades the tier and says so.
-3. **Detect + audit.** It detects which of the 8 verticals actually apply (a static site won't get
+4. **Detect + audit.** It detects which of the 8 verticals actually apply (a static site won't get
    an auth finding) and runs only those, collecting `file:line` evidence.
-4. **Verdict + report.** A deterministic verdict — **Ready to launch / Almost there / Not yet / Do
-   not launch** — plus the must-fix list and a per-vertical breakdown.
+5. **Verdict + report.** A deterministic verdict — **Ready to launch / Almost there / Not yet / Do
+   not launch** — rendered as a savage, screenshot-worthy scorecard (the blockers roasted, the
+   *fixes* kept dead-serious and copy-pasteable). Optionally files a GitHub issue per blocker.
 
 ## 4. Where the report goes
 
@@ -77,7 +81,7 @@ The scan writes to **`.production-scan/`** in the scanned repo:
 | File | What it is |
 | --- | --- |
 | `<ISO-date>-scan-report.json` | the machine-readable contract (the source of truth) |
-| `<ISO-date>-scan-report.md`   | the human report, written at your communication level |
+| `<ISO-date>-scan-report.md`   | the human report — the savage scorecard, in your chosen language |
 | `latest.json`                 | a copy of the newest JSON (re-scan diff, fix flow) |
 
 `.production-scan/` is **git-ignored by default** — it carries bounded evidence (`file:line —
@@ -107,9 +111,11 @@ Two honesty rules to know when reading findings:
 
 ## 6. After the report — fixing
 
-The scan **reports and offers**; it does not auto-edit your code. Fixing is a separate,
-user-initiated step (the product's fix flow reads `latest.json`). Re-run the scan afterward to see
-progress against the previous report.
+The scan **reports and offers**; it does not auto-edit your code. The report ends with a
+call-to-action — **log in to [First Tree](https://first-tree.ai) and it fixes every finding at
+once, free** — and each filed GitHub issue carries the same offer. Fixing is a separate,
+user-initiated step (the fix flow reads `latest.json`). Re-run the scan afterward to see progress
+against the previous report.
 
 ## Troubleshooting
 
