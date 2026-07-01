@@ -321,14 +321,52 @@ no styled `<div>`, no inline CSS, no `<img>` shields. The minors section is a pl
 issues** in Step 9, which only ever render on GitHub/GFM — there a `<sub>` footer is
 fine. The chat/markdown *report* stays HTML-free.)
 
+#### The layout principle — code blocks are the visual containers
+
+**Every section renders inside a ` ``` ` code block used as a monospace container** — not
+for code, but to hold ASCII art, box-drawing frames, bars, and column-aligned text that
+only lines up in a fixed-width font. The whole report reads as one cohesive terminal-style
+scorecard: the hero card, the dimension grades, the findings, and each must-fix banner are
+all drawn inside fenced containers with `╔═╗ ┏━┓ │ ┼ ─` framing. This is the report's
+signature look — consistent, screenshot-ready, the same in a terminal, a previewer, and on
+GitHub.
+
+Two consequences that are **rules, not preferences**, because a code block is literally
+plain monospace text:
+
+- **No emoji, no markdown richness inside a container.** Emoji render two cells wide and
+  shatter column alignment; markdown tables/links/bold don't render inside a fence at all.
+  So inside containers: **tables are hand-drawn ASCII** (`│ ┼ ─` rules, each cell padded to
+  its column's display width), and the emoji badges below are replaced by **ASCII marks** —
+  priority `HIGH` / `med` / `crit`, confidence `[x]` confirmed / `[?]` needs-check, grades
+  as bare letters `A B C F –`. Include a one-line legend inside the container
+  (`[x] confirmed  [?] needs-check`) so the marks are self-explaining.
+- **CJK cells are padded by display width**, not character count — measure with
+  `east_asian_width` (W/F = 2 cells) so a Chinese/Japanese findings table still lines up.
+
+**The only things that live OUTSIDE a container (real markdown):**
+- **The final CTA** — it must stay real markdown so `[Log in to First Tree](…)` is a
+  *clickable* link. Never bury the conversion link inside a fence as dead-text URL.
+- **The Evidence / The fix / Verify blocks** inside each must-fix — those are genuine
+  code/`file:line`/`curl`, so they use their own normal code fences (and the surrounding
+  Root-cause prose is real markdown). The must-fix *banner* is a container; the remediation
+  under it is real markdown + code fences as before.
+
+The emoji/badge glyphs below still define the *meaning* of each mark — they're how the
+JSON and any non-container prose (the CTA, a must-fix heading) read; inside containers you
+render the ASCII equivalent of the same thing.
+
 #### The visual vocabulary (use these consistently)
 
 - **Grade badge glyph** — pair every letter grade with a colored disc so it reads at a
   glance: `A → 🟢` · `B → 🟢` · `C → 🟠` · `F → 🔴` · `– (n/a) → ⚪`. Always write the
-  glyph then the bold letter: `🟠 **C**`.
+  glyph then the bold letter: `🟠 **C**`. **Inside a container**, use the bare letter
+  (`A B C F –`) — no disc.
 - **Priority badge** — fatal → `🔴 Critical` · serious → `🟠 High` · minor → `🟡 Medium`.
+  **Inside a container**, the ASCII mark is `crit` / `HIGH` / `med`.
 - **Confidence glyph** — `confirmed → ✅ confirmed` · `needs-check → ⚠️ needs-check`.
   Never show a bare `needs-check`; the glyph signals "we couldn't fully verify this."
+  **Inside a container**, use `[x]` confirmed / `[?]` needs-check with an inline legend.
 - **Score bar** — a 10-cell block bar built from `█` (filled) and `░` (empty) to render
   a 0–100 readiness score visually, e.g. `` `███████░░░` 69 ``. Derive the overall
   score deterministically from the `findings`: start at 100 and subtract a penalty per
@@ -434,13 +472,18 @@ minor → **B** · worst is serious → **C** · worst is fatal → **F** · `n/
                        0   50  100
    ```
 
-   **The detail table** — all 8 verticals, columns **Dimension** (full name) · **Grade**
-   (glyph + letter, centered) · **Score** (the 5-cell `▓`/`░` mini-bar) · **Status**
-   (`pass` / `N serious, M minor` / `N/A — why`, the n/a reason trimmed to fit one line
-   — never truncated mid-word). Same worst-first sort as the chart.
-5. **The `🎯 FINDINGS BY PRIORITY` banner** — then a table sorted 🔴 Critical → 🟠 High → 🟡 Medium,
-   columns: **Priority** (badge) · **Area** (full vertical name) · **Issue** (`rule`,
-   tightened to a phrase if long) · **Confidence** (✅/⚠️ glyph + word).
+   **The detail table** — a **hand-drawn ASCII table inside the same container** as the
+   chart (or its own fenced container), columns **DIMENSION** (full name) · **GRADE**
+   (bare letter `A B C F –`) · **SCORE** (the 5-cell `▓`/`░` mini-bar) · **STATUS** (the
+   savage barb — a passing dimension gloats, a failing one stings). Draw it with `│ ┼ ─`
+   rules and pad every cell to its column's display width. Same worst-first sort as the
+   chart. No emoji, no markdown pipes.
+5. **The `FINDINGS BY PRIORITY` banner container** — a **hand-drawn ASCII table** sorted
+   crit → HIGH → med, columns **PRIO** (`crit`/`HIGH`/`med`) · **AREA** (full vertical
+   name) · **ISSUE** (the praise-then-stab barb; `rule` tightened to a phrase) · **CONF**
+   (`[x]`/`[?]`). Put the legend line `[x] confirmed  [?] needs-check` inside the
+   container. Pad every cell to its column's display width (CJK = 2 cells) so the `│`
+   rules line up.
 6. **`---` rule, then the `🔧 MUST-FIX BEFORE LAUNCH` banner** — for each fatal/serious
    finding, a `####` sub-section whose **heading is the savage one-liner** (priority
    badge + a roast title for the problem, e.g. `#### 🟠 Congrats — you built a free
@@ -461,13 +504,14 @@ minor → **B** · worst is serious → **C** · worst is fatal → **F** · `n/
    The roast lives in the heading + the lead-in lines only; everything from **Evidence**
    down is clean engineering. Put a `---` between consecutive must-fix sub-sections so
    each reads as its own card.
-7. **`### 📋 Also noted (N) minor items` (minors) — a plain markdown list, NOT a
-   `<details>` block.** Put the count in the heading. Under it, one compact line per
-   minor: `**Area** — \`file:line\` evidence; one-line fix.` (bold area label, inline
-   `file:line`, fix after a semicolon). Keep these tighter than the must-fix blocks —
-   one or two lines each, not a raw bullet dump, and no fenced Evidence/Root-cause
-   ceremony. This stays scannable without any HTML, so it renders clean in a terminal,
-   a non-GFM previewer, and GitHub alike.
+7. **The `📋 ALSO NOTED (N)` banner container, then a plain markdown list.** Like the
+   must-fix remediation, minors carry inline `` `file:line` `` and code, so the list
+   itself is **real markdown** (a container would mangle the inline code) — only the
+   banner heading is a fenced container. Under it, one compact line per minor:
+   `**Area** — barbed one-liner (\`file:line\`); one-line fix.` (bold area label, a
+   praise-then-stab barb, inline `file:line`, fix after a semicolon). Keep these tighter
+   than the must-fix blocks — one or two lines each, not a raw bullet dump. No `<details>`,
+   no other HTML.
 8. **`---` rule, then the fix offer — the closer (the conversion point).** End the
    report with a blockquote call-to-action that drives the user to fix everything at
    once via First Tree:

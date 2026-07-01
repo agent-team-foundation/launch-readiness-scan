@@ -19,55 +19,57 @@ Oh, *brilliant.* Timing-safe token compare, CodeQL in CI, 23 try/catch pairs, a 
 
 ---
 
-```
-┏━━ 📊 DIMENSION GRADES ━━━━━━━━━━━━━━━━━━━━━━━┓
-```
-
 *Look at this report card. Five solid grades and two doors held open for strangers — you're the honor student who forgot to wear pants to graduation.*
 
 ```
-8-Dimension Readiness — serenakeyitan/tdoc           71 / 100 · Grade C
+┏━━ DIMENSION GRADES ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 
-  Error Handling    █████████░  A
-  Tests & CI        █████████░  A
-  Secrets & Creds   ███████░░░  B
-  Auth & Access     ███████░░░  B
-  Observability     ███████░░░  B
-  Input & Data      █████░░░░░  C
-  Deploy Config     █████░░░░░  C
-  Performance       ░░░░░░░░░░  –
-                    └────┴────┘
-                    0   50  100
+ 8-Dimension Readiness — serenakeyitan/tdoc          71 / 100 · Grade C
+
+   Error Handling    █████████░  A
+   Tests & CI        █████████░  A
+   Secrets & Creds   ███████░░░  B
+   Auth & Access     ███████░░░  B
+   Observability     ███████░░░  B
+   Input & Data      █████░░░░░  C
+   Deploy Config     █████░░░░░  C
+   Performance       ░░░░░░░░░░  –
+                     └────┴────┘
+                     0   50  100
+
+ DIMENSION               │ GRD │ SCORE │ STATUS                                       
+ ────────────────────────┼─────┼───────┼──────────────────────────────────────────────
+ Input & Data Safety     │ C   │ ▓▓░░░ │ The door's open, but you swept the floor fir…
+ Deploy Config           │ C   │ ▓▓░░░ │ Shipped to prod with no headers, very brave  
+ Secrets & Credentials   │ B   │ ▓▓▓▓░ │ Clean today — a `git add .` from the news    
+ Authentication & Access │ B   │ ▓▓▓▓░ │ Timing-safe now! The 4 routes you recall     
+ Observability           │ B   │ ▓▓▓▓░ │ You'll hear it broke. Eventually. From a user
+ Error Handling          │ A   │ ▓▓▓▓▓ │ 23 try/catch pairs — genuinely, show-off     
+ Tests & CI              │ A   │ ▓▓▓▓▓ │ CodeQL and an offline suite. Teacher's pet   
+ Performance             │ –   │ ░░░░░ │ Not graded — survive launch first, then talk 
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
-
-| Dimension | Grade | Score | Status |
-|---|:--:|:--|---|
-| Input & Data Safety | 🟠 **C** | `▓▓░░░` | The door's open, but you swept the floor first |
-| Deploy Config | 🟠 **C** | `▓▓░░░` | Shipped to prod wearing no headers, very brave |
-| Secrets & Credentials | 🟢 **B** | `▓▓▓▓░` | Clean today — one `git add .` from front-page news |
-| Authentication & Access | 🟢 **B** | `▓▓▓▓░` | Timing-safe now! The 4 routes you remembered, anyway |
-| Observability | 🟢 **B** | `▓▓▓▓░` | You'll find out it broke. Eventually. From a user |
-| Error Handling | 🟢 **A** | `▓▓▓▓▓` | 23 try/catch pairs — genuinely, show-off |
-| Tests & CI | 🟢 **A** | `▓▓▓▓▓` | CodeQL *and* an offline suite. Teacher's pet |
-| Performance | ⚪ **–** | `░░░░░` | Not graded — survive launch first, then we'll talk |
 
 ---
 
-```
-┏━━ 🎯 FINDINGS BY PRIORITY ━━━━━━━━━━━━━━━━━━━┓
-```
-
 *The good news is there are only two real blockers. The bad news is both of them are "anyone with a keyboard."*
 
-| Priority | Area | Issue | Confidence |
-|---|---|---|---|
-| 🟠 High | Input & Data Safety | Auth endpoints open 24/7, no bouncer, free refills | ⚠️ needs-check |
-| 🟠 High | Deploy Config | You publish HTML and forgot the headers exist | ✅ confirmed |
-| 🟡 Medium | Secrets & Credentials | `.env` un-ignored — a future faceplant pre-loaded | ✅ confirmed |
-| 🟡 Medium | Input & Data Safety | Author HTML served raw — self-XSS, but make it cozy | ⚠️ needs-check |
-| 🟡 Medium | Deploy Config | CORS says `*` — everyone's invited, hope that's intentional | ✅ confirmed |
-| 🟡 Medium | Authentication & Access | 4 routes guarded; the 5th is a future surprise | ⚠️ needs-check |
-| 🟡 Medium | Observability | Errors go to a log nobody's reading | ✅ confirmed |
+```
+┏━━ FINDINGS BY PRIORITY ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+
+ PRIO │ AREA       │ ISSUE                                               │ CONF
+ ─────┼────────────┼─────────────────────────────────────────────────────┼─────
+ HIGH │ Input/Data │ Auth endpoints open 24/7, no bouncer, free refills  │ [?]
+ HIGH │ Deploy     │ You publish HTML and forgot headers exist           │ [x]
+ med  │ Secrets    │ `.env` un-ignored — a future faceplant pre-loaded   │ [x]
+ med  │ Input/Data │ Author HTML served raw — self-XSS, but cozy         │ [?]
+ med  │ Deploy     │ CORS says `*` — everyone's invited, on purpose?     │ [x]
+ med  │ Auth       │ 4 routes guarded; the 5th is a future surprise      │ [?]
+ med  │ Observ.    │ Errors go to a log nobody's reading                 │ [x]
+
+ [x] confirmed   [?] needs-check
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+```
 
 ---
 
