@@ -21,55 +21,57 @@
 
 ---
 
-```
-┏━━ 📊 DIMENSION GRADES ━━━━━━━━━━━━━━━━━━━━━━━┓
-```
-
 *瞧瞧这张成绩单。五科漂亮分数,外加两扇为陌生人敞着的门 —— 你就是那个忘穿裤子来毕业典礼的优等生。*
 
 ```
-8-Dimension Readiness — serenakeyitan/tdoc           71 / 100 · Grade C
+┏━━ DIMENSION GRADES ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 
-  Error Handling    █████████░  A
-  Tests & CI        █████████░  A
-  Secrets & Creds   ███████░░░  B
-  Auth & Access     ███████░░░  B
-  Observability     ███████░░░  B
-  Input & Data      █████░░░░░  C
-  Deploy Config     █████░░░░░  C
-  Performance       ░░░░░░░░░░  –
-                    └────┴────┘
-                    0   50  100
+ 8-Dimension Readiness — serenakeyitan/tdoc          71 / 100 · Grade C
+
+   Error Handling    █████████░  A
+   Tests & CI        █████████░  A
+   Secrets & Creds   ███████░░░  B
+   Auth & Access     ███████░░░  B
+   Observability     ███████░░░  B
+   Input & Data      █████░░░░░  C
+   Deploy Config     █████░░░░░  C
+   Performance       ░░░░░░░░░░  –
+                     └────┴────┘
+                     0   50  100
+
+ DIMENSION               │ GRD │ SCORE │ STATUS                                      
+ ────────────────────────┼─────┼───────┼─────────────────────────────────────────────
+ Input & Data Safety     │ C   │ ▓▓░░░ │ 门是开着的,不过你先把地扫干净了             
+ Deploy Config           │ C   │ ▓▓░░░ │ 一件安全头没穿就上了 prod,挺勇的            
+ Secrets & Credentials   │ B   │ ▓▓▓▓░ │ 今天是干净的 —— 离上头条差一个 git add      
+ Authentication & Access │ B   │ ▓▓▓▓░ │ 现在 timing-safe 了!你记得的那 4 条         
+ Observability           │ B   │ ▓▓▓▓░ │ 你会知道它挂了的。早晚。从用户那儿          
+ Error Handling          │ A   │ ▓▓▓▓▓ │ 23 对 try/catch —— 真的,炫技                
+ Tests & CI              │ A   │ ▓▓▓▓▓ │ CodeQL 加离线套件。老师的宠儿               
+ Performance             │ –   │ ░░░░░ │ 不评 —— 先活过上线,再谈这个                 
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
-
-| Dimension | Grade | Score | 说明 |
-|---|:--:|:--|---|
-| Input & Data Safety | 🟠 **C** | `▓▓░░░` | 门是开着的,不过你先把地扫干净了 |
-| Deploy Config | 🟠 **C** | `▓▓░░░` | 一件安全头没穿就上了 prod,挺勇的 |
-| Secrets & Credentials | 🟢 **B** | `▓▓▓▓░` | 今天是干净的 —— 离上头条就差一个 `git add .` |
-| Authentication & Access | 🟢 **B** | `▓▓▓▓░` | 现在 timing-safe 了!你记得的那 4 条路由,是的 |
-| Observability | 🟢 **B** | `▓▓▓▓░` | 你会知道它挂了的。早晚。从用户那儿 |
-| Error Handling | 🟢 **A** | `▓▓▓▓▓` | 23 对 try/catch —— 真的,炫技 |
-| Tests & CI | 🟢 **A** | `▓▓▓▓▓` | CodeQL 加离线套件。老师的宠儿 |
-| Performance | ⚪ **–** | `░░░░░` | 不评 —— 先活过上线,再谈这个 |
 
 ---
 
-```
-┏━━ 🎯 FINDINGS BY PRIORITY ━━━━━━━━━━━━━━━━━━━┓
-```
-
 *好消息是真正的拦路虎只有两只。坏消息是这两只都叫"任何有键盘的人"。*
 
-| Priority | Area | 问题 | Confidence |
-|---|---|---|---|
-| 🟠 High | Input & Data Safety | auth 接口 24 小时营业,没保安,免费续杯 | ⚠️ needs-check |
-| 🟠 High | Deploy Config | 你发布 HTML,然后忘了安全头这回事 | ✅ confirmed |
-| 🟡 Medium | Secrets & Credentials | `.env` 没忽略 —— 给未来的翻车预装好了 | ✅ confirmed |
-| 🟡 Medium | Input & Data Safety | 作者 HTML 逐字 serve —— self-XSS,但很温馨 | ⚠️ needs-check |
-| 🟡 Medium | Deploy Config | CORS 写 `*` —— 全世界都受邀,但愿是故意的 | ✅ confirmed |
-| 🟡 Medium | Authentication & Access | 守了 4 条路由;第 5 条是未来的惊喜 | ⚠️ needs-check |
-| 🟡 Medium | Observability | 错误写进了一个没人看的日志 | ✅ confirmed |
+```
+┏━━ FINDINGS BY PRIORITY ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+
+ PRIO │ AREA       │ ISSUE                                        │ CONF
+ ─────┼────────────┼──────────────────────────────────────────────┼─────
+ HIGH │ Input/Data │ auth 接口 24 小时营业,没保安,免费续杯        │ [?] 
+ HIGH │ Deploy     │ 你发布 HTML,然后忘了安全头这回事             │ [x] 
+ med  │ Secrets    │ `.env` 没忽略 —— 给未来的翻车预装好了        │ [x] 
+ med  │ Input/Data │ 作者 HTML 逐字 serve —— self-XSS,但很温馨    │ [?] 
+ med  │ Deploy     │ CORS 写 `*` —— 全世界都受邀,但愿是故意的     │ [x] 
+ med  │ Auth       │ 守了 4 条路由;第 5 条是未来的惊喜            │ [?] 
+ med  │ Observ.    │ 错误写进了一个没人看的日志                   │ [x] 
+
+ [x] confirmed   [?] needs-check
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+```
 
 ---
 
