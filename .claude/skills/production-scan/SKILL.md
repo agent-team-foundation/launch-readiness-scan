@@ -57,7 +57,7 @@ English one).
 
 **What stays English regardless of `report_lang`** (technical surface — translating it
 reads as less professional and risks mistranslating a term): `file:line` evidence, code
-and `diff` snippets, shell/`curl` commands, the 8 dimension names + table headers, the
+and `diff` snippets, shell/`curl` commands, the 11 dimension names + table headers, the
 0–100 scores, and the literal label words **Evidence / Root cause / The fix / Verify**
 (keep these as anchors; the *prose after* each label is in `report_lang`).
 
@@ -110,7 +110,7 @@ answer, infer a conservative default from the code and say so. If a re-scan find
 3. A vertical that doesn't apply is recorded `status: n/a` with the module's exact
    N/A wording, so the report shows what was skipped and why.
 
-The eight verticals (read `references/<key>.md` for each that applies):
+The eleven verticals (read `references/<key>.md` for each that applies):
 
 | key | Applies (summary — defer to the module) |
 | --- | --- |
@@ -122,6 +122,9 @@ The eight verticals (read `references/<key>.md` for each that applies):
 | `observability` | A server-capable deployable exists (can reach `serious` only at Scale; advisory at Launch-ready — still gates at `minor` → at most Almost there; N/A at Hobby). |
 | `deploy-config` | Any deploy or run surface exists. |
 | `performance` | **All tiers** — baseline check (N+1 / unbounded queries / missing pagination / no caching on hot reads) whenever assessable code exists; deeper load/pooling checks are Scale-only. |
+| `rate-limiting` | All tiers where a public/auth/expensive endpoint exists — per-IP + per-account + global caps; unthrottled auth is the #1 vibe-coded critical. |
+| `ai-integration` | Applies when an AI/LLM provider SDK is imported and used — key exposure, usage caps, prompt injection, unsafe output. |
+| `mobile` | Applies when a React Native / Expo / native mobile surface is detected — secure token storage, bundled-secret extraction, deep-link validation. N/A for pure web. |
 
 ## Step 3 — Select the tier (defer to `references/tiers.md`)
 
@@ -172,6 +175,10 @@ counts and the verdict never double-count one fact.
 | Sensitive data written to logs (PII / secrets in plaintext logs) | `input-data-safety` | input-data-safety table |
 | Error tracking / Sentry / health / readiness endpoint | `observability` | observability table |
 | Error-handling depth (unhandled async, swallow-and-continue, error boundary) | `error-handling` | error-handling table |
+| Rate limiting / throttle — an endpoint (auth, OTP, LLM/AI proxy, signup, expensive read) with no / bypassable per-IP+per-account+global cap; the "endpoint has no throttle" verdict | `rate-limiting` | rate-limiting table |
+| Missing AI usage / spend cap, prompt injection, unsafe rendering/execution of model output | `ai-integration` | ai-integration table |
+| AI-provider key exposure | jointly-scoped: **`secrets` owns the raw leaked key value** (credential material, its table); **`ai-integration` owns the missing-usage-cap + prompt-injection + unsafe-output** that flow from it | see each table |
+| Mobile secure-token storage, bundled-secret extraction (from the IPA/APK), deep-link validation | `mobile` | mobile table |
 
 Rule of thumb: a non-owner module may *mention* the fact in prose for context, but must not
 add a row to `findings[]` for it. When in doubt, the owner emits; the other defers.
@@ -375,25 +382,44 @@ render the ASCII equivalent of the same thing.
 - **Scores are the scoring system — NUMBERS ONLY, no letter grades.** The report scores
   everything on a **0–100 numeric scale**. There are no A/B/C/F letters anywhere — not
   overall, not per dimension, not in the radar, not in tables, not in any card or box. A
-  number is more honest and more shareable than a letter bucket ("62" reads as "so close";
+  number is more honest and more shareable than a letter bucket ("70" reads as "so close";
   "C" reads as "meh").
-  - **Overall score (0–100).** Start at 100 and subtract a penalty per finding — fatal
-    40, serious 15, minor 4 — but **halve the penalty for any `needs-check` finding** (we
-    couldn't confirm it's real, so it shouldn't dock as hard as a confirmed one). Floor at
-    0, round to an integer. This keeps a repo whose only issues are unverifiable
-    edge-config items from scoring punishingly low.
-  - **Per-dimension subscore (0–100).** The **same** penalty math, but scoped to *that
-    dimension's own findings*: start at 100, subtract the (confidence-weighted) penalties
-    for findings owned by that vertical, floor at 0. A vertical with no findings = 100; an
-    `n/a` vertical (not applicable at this tier) is shown as `–`, not a number, and is
-    excluded from the radar and the average. The overall score is NOT the mean of
-    subscores — it's computed globally from all findings above; subscores just localize
-    *where* the points were lost.
+  - **Per-dimension subscore (0–100).** Start at 100, subtract a penalty per finding
+    **owned by that vertical** — fatal 40, serious 15, minor 4 — but **halve the penalty
+    for any `needs-check` finding** (we couldn't confirm it's real, so it shouldn't dock as
+    hard as a confirmed one). Floor at 0, round to an integer. A vertical with no findings =
+    100; an `n/a` vertical (not applicable at this tier) is shown as `–`, not a number, and
+    is excluded from the radar and from the overall computation.
+  - **Overall score (0–100) — METHOD B: weighted average + blocker cap.** Compute it in
+    two steps, not as a global penalty sum:
+    1. **`base` = the mean of the applicable per-dimension subscores** (exclude every `n/a`
+       dimension from the mean — a `–` dimension contributes nothing, not a zero).
+    2. **`cap`** = the honesty ceiling set by the worst finding anywhere in scope:
+       - **40** if any **Critical / fatal** finding exists,
+       - else **70** if any **High / serious** finding exists,
+       - else **89** if only **minor** findings exist,
+       - else **100** (nothing in scope).
+    3. **`overall = min(base, cap)`**, floored at 0 and rounded to an integer.
+
+    **Why METHOD B and not a plain average.** Averaging *alone* lets a couple of High
+    blockers get diluted into a falsely-green score — many strong dimensions drown out two
+    open doors, and the headline lies. The **cap keeps the headline honest**: the moment
+    there's a real blocker, the overall number cannot climb past the ceiling that blocker
+    earns, no matter how good everything else is. The mean still rewards genuinely broad
+    quality *below* the cap, so a repo with one High reads differently from a repo with a
+    High plus five Mediums.
+
+    **Worked example (tdoc).** Subscores `{100, 100, 96, 98, 96, 90, 81, 92}` (Performance
+    is `n/a`, excluded) → `base` = mean = **94**. But the scan has **2 High / serious**
+    findings and **0 Critical**, so `cap` = **70**. `overall = min(94, 70)` = **70**. The
+    mean says 94; the cap tells the truth. This is why tdoc reports **70**, not 94.
   - **Score bar** — a 10-cell block bar (`█` filled / `░` empty), `round(score/10)` cells,
     for the overall score in the container header. Per dimension in the detail table, a
     10-cell bar keyed to its subscore (`round(subscore/10)`), so the table reads as a
-    mini-chart. In the HTML report the same subscores drive the 8-axis radar polygon
-    (radius = subscore%). No letters — the bar + the number ARE the score.
+    mini-chart. In the HTML report the same subscores drive the radar polygon (now up to
+    11 axes — one per applicable dimension; `n/a` dimensions are excluded from the radar and
+    from the average, consistent with METHOD B; radius = subscore%). No letters — the bar +
+    the number ARE the score.
 - **Section banner** — each major section (Score breakdown, Findings by priority,
   Must-fix) is introduced by a heavy-rule banner instead of a bare `###`, so the report
   reads as distinct zones like a printed scorecard. Put the banner on its **own one-line
@@ -411,8 +437,9 @@ render the ASCII equivalent of the same thing.
   (it stays the boxed hero card) or the minors (they're a plain `####` list); a banner
   is for the three mid-report sections only.
 
-**Scoring (overall + per dimension) — numbers only, never letters.** The overall 0–100
-score and each dimension's 0–100 subscore are computed by the penalty math above. The
+**Scoring (overall + per dimension) — numbers only, never letters.** Each dimension's
+0–100 subscore is computed by the penalty math above; the overall 0–100 score is METHOD B
+(mean of applicable subscores, then capped by the worst finding). The
 `verdict` string (Ready to launch / Almost there / Not yet / Do not launch) still comes
 from the deterministic decision function and is shown as words next to the score — but there
 is **no letter grade** anywhere. The score is the headline number; the verdict is its
@@ -438,16 +465,28 @@ one-line plain-English meaning.
      from the `repo` slug.
    - **(e) 🔥 Roast box** — a boxed block containing: the **one-sentence roast**
      (`verdict_quip`, the praise-then-stab hook), then the **TL;DR roast paragraph** (2–3
-     savage sentences summarizing the worst of the scan, Step 8 voice), then **hashtag
-     badges** (a few `#…` tags grown from this scan, e.g. `#NoRateLimiter #OpenBar`).
+     savage sentences summarizing the worst of the scan, Step 8 voice), then the
+     **severity-graded finding chips** (see the finding-summary convention below).
    - **(f) Standing line** — a one-line footer: the score + the blocker counts
-     (`62 / 100 · 0 Critical · 2 High · 5 Medium`).
+     (`70 / 100 · 0 Critical · 2 High · 5 Medium`).
+
+   **Finding-summary convention (the card's severity chips).** Replace the old hashtag
+   meme tags with **severity-graded finding chips** drawn straight from `summary`:
+   `Critical: N / High: N / Medium: N` — where Critical = fatal, High = serious, Medium =
+   minor. **Show only the levels whose count > 0** (a clean scan with just minors shows only
+   `Medium: N`; a scan with no findings shows none). The chips are **color-coded by
+   severity** — Critical red (`🔴`), High orange (`🟠`), Medium yellow (`🟡`) on any surface
+   that renders color; inside a drawn monospace box the color drops and the words carry
+   (`Critical: 0  High: 2  Medium: 5`, no emoji, per the container rules). This is a factual
+   severity roll-up, not a joke — the roast lives in the `verdict_quip` and TL;DR above it,
+   the chips just tally what was found. The same `Critical/High/Medium` counts also form the
+   standing line (f).
 
    **The card's four must-have elements** (everything else is framing): the **project
    screenshot**, the **score**, the **one-sentence roast**, and the **TL;DR roast**. If
    any of those four is missing, the card is incomplete.
 
-   **The 8-axis radar is NOT inside the card.** It lives OUTSIDE, heading the
+   **The radar (up to 11 axes) is NOT inside the card.** It lives OUTSIDE, heading the
    `📊 SCORE BREAKDOWN` detail section below the card (Section-order item 4). The card
    stays a clean vertical scorecard; the radar is the drill-down.
 
@@ -467,23 +506,25 @@ one-line plain-English meaning.
    "I could not confirm your data is protected; verify this first" — never a
    reassuring "go check a dashboard").
 4. **`---` rule, then the `📊 SCORE BREAKDOWN` banner.** This section lives **below the
-   hero card** — the 8-axis radar / overview chart is NOT inside the shareable card; it
-   heads this detail section instead. Lead with the **at-a-glance overview chart (the
-   radar)**, then the detail table (chart = overall impression, table = the specifics).
-   Both list the same 8 verticals sorted worst-score-first.
+   hero card** — the radar (up to 11 axes) / overview chart is NOT inside the shareable
+   card; it heads this detail section instead. Lead with the **at-a-glance overview chart
+   (the radar)**, then the detail table (chart = overall impression, table = the specifics).
+   Both list the same applicable verticals sorted worst-score-first (`n/a` dimensions are
+   excluded from the radar and the average, consistent with METHOD B — so a pure-web repo
+   with `mobile` n/a shows fewer than 11 axes).
 
-   **The overview chart (the 8-axis radar)** — a horizontal bar "radar" inside a ` ``` `
+   **The overview chart (the radar, up to 11 axes)** — a horizontal bar "radar" inside a ` ``` `
    code fence (the
    fence is required so the monospace alignment holds). One row per vertical: a
    left-aligned name (pad to a fixed width), a **10-cell `█`/`░` bar**, and the
    **0–100 subscore** (`–` for n/a). Bar fill = `round(subscore/10)` cells. Header the
-   fence with the `repo` slug + overall score (unified formula, #6 — 62 for tdoc, not 71);
+   fence with the `repo` slug + overall score (METHOD B, #6 — 70 for tdoc: mean 94 capped at 70 by the 2 High findings, not the raw mean);
    foot it with a `0 · 50 · 100` axis so the bars read as percentages. This is the
    markdown analogue of the HTML report's radar / ring cluster — one glance shows the whole
    shape. Example:
 
    ```
-   8-Dimension Readiness — owner/repo                        62 / 100
+   Readiness — owner/repo                                    70 / 100
 
      Error Handling    █████████░   92
      Tests & CI        █████████░   88
@@ -581,9 +622,21 @@ own repo* and laughs, not the kind that makes them close the tab.
 whole diagnosis, not a one-off line. Every roast beat hands the reader a compliment, then
 twists it into the exact vulnerability: **fake praise → real cut, and the cut names a
 specific bug.** "You even fixed the timing-safe compare — gold star. One lock, on a house
-with the front door taken off." "Almost shippable. The attackers will love it." The praise
+with the front door taken off." "So close to launch. So generous to hackers." The praise
 makes the stab land; the stab has to point at a real `file:line` finding, never a generic
 sneer. A cut that doesn't name a concrete flaw is just noise — cut it.
+
+**The register — MID-SPICY (funnier than dry, still professional).** Dial the comedy up a
+notch past deadpan: the roast should be genuinely *funny*, the kind of line that gets
+screenshotted, while never tipping into mean-spirited or unprofessional. The recipe is
+**real praise, then a stab that names the bug with a vivid, concrete metaphor** — an image
+the reader can *see*. The praise is sincere (chef's-kiss the actual craftsmanship: "the
+timing-safe compare is genuinely gorgeous"), so the stab lands harder. Then name the flaw
+funnily and specifically: "propped the vault door open with a fire extinguisher", "the
+first curl's free", "a house with no doors". Mid-spicy means the metaphor does the cutting
+— never a bare insult, never a limp "this could be better." Every image must still *be* the
+vulnerability (an open door = an unauthed route, a free first curl = no rate limiter), so
+the joke and the finding are the same sentence.
 
 Three places the praise-then-stab structure must appear:
 - **`verdict_quip`** — the one-line review in the **top banner** of the scorecard (see
@@ -624,7 +677,7 @@ calibration target, not a script to copy:
 
 | Lang | Persona (how it cuts) | `verdict_quip` (假夸真损, fits the card) | Finding headline (no-rate-limiter blocker) |
 |---|---|---|---|
-| **EN** | deadpan, "oh *brilliant*" understatement | `"Almost shippable. Attackers will love it."` | **Congrats — you built a free brute-force playground** |
+| **EN** | mid-spicy, "oh *brilliant*" → vivid metaphor | `"So close to launch. So generous to hackers."` | **Congrats — you built a free brute-force playground** |
 | **ZH** | 阴阳怪气 + 相声捧逗 | `"快能上线了 —— 攻击者已经迫不及待了。"` | **恭喜!你给全世界开了一个免费的爆破靶场** |
 | **JP** | 慇懃無礼,丁寧語の刃(越客气越扎) | `「ほぼ出荷可。攻撃者は大喜びです。」` | **無料・無制限・年中無休の auth、開店しております** |
 | **ES** | drama latino, cariño que duele | `"Casi listo. Los atacantes, encantados."` | **Felicidades: montaste una barra libre para atacantes** |
@@ -676,8 +729,8 @@ copy-paste remediation (and filed issues — see below).
 So each must-fix block is **savage headline + roast → then a hard pivot to clean,
 professional remediation.** The whiplash is the point: it's funny *and* it's right.
 
-**The quip and every barb are GENERATED, never templated.** `"Almost shippable.
-Attackers will love it."` is *this* scan's quip — it fits tdoc because tdoc is one step
+**The quip and every barb are GENERATED, never templated.** `"So close to launch. So
+generous to hackers."` is *this* scan's quip — it fits tdoc because tdoc is one step
 from launch and its blockers are an open attack surface. It is **not** a stock line to
 reuse. Every run regenerates the `verdict_quip` (and every section barb) from *that* repo's
 actual result: the praise comes from what that repo genuinely got right, the stab names

@@ -13,6 +13,25 @@ severity table).
 | **Launch-ready** | hundreds of users, OR handles real user data, OR preparing to launch | Secrets + Auth/access + Input/data safety + basic Error handling + basic Deploy/config + **baseline performance** (N+1 / unbounded queries / missing pagination / no caching on hot reads, scored per the performance module's Launch-ready column; deeper Scale-only performance checks wait for Scale). Tests / observability advisory. | No exposed secrets, no open data, inputs validated, no obvious crash paths, prod/dev config split. **This is the default tier.** |
 | **Scale / Commercial** | thousands+ users, OR charging money, OR already live at size | All of Launch-ready PLUS performance/scalability, observability (error tracking + logging), reliability depth, and compliance flags if charging | Everything in Launch-ready solid, plus it won't fall over under load and you'll know when it breaks. |
 
+## Cross-tier vertical scope (rate-limiting, ai-integration, mobile)
+
+The three newest verticals are **not tier-gated on/off** the way tests/observability are — they
+follow their own applies-when gates at every tier:
+
+- **`rate-limiting` is in scope at ALL tiers (baseline).** Wherever a public / auth / expensive
+  endpoint exists, per-IP + per-account + global caps are checked from Hobby up (an unthrottled auth
+  endpoint is the #1 vibe-coded critical). The tier only sets how hard each rate-limit finding is
+  judged via the module's per-tier severity column, not whether the vertical runs.
+- **`ai-integration` applies when detected, at all tiers.** If an AI/LLM provider SDK is imported and
+  used, the vertical runs from Hobby up (key exposure, missing usage/spend caps, prompt injection,
+  unsafe model-output rendering). N/A when no AI SDK is used.
+- **`mobile` applies when detected, at all tiers.** If a React Native / Expo / native mobile surface
+  is present, the vertical runs from Hobby up (secure token storage, bundled-secret extraction,
+  deep-link validation). N/A for a pure-web repo.
+
+In every case the tier sets the **bar** (each module's per-tier severity column), never whether the
+vertical is scanned.
+
 ## Selection rule
 
 1. **Take the highest tier any answer implies.** Handles payment data OR charging money → **Scale** (unconditional, highest stakes); other real user data / hundreds of users → at least Launch-ready, even if

@@ -3,12 +3,12 @@
 ```
 ╔════════════════════════════════════════════════════════╗
 ║                                                        ║
-║   ★  "Almost shippable. Attackers will love it."  ★    ║
+║  ★  "So close to launch. So generous to hackers."  ★   ║
 ║                                                        ║
 ╠════════════════════════════════════════════════════════╣
 ║                                                        ║
 ║                       ██████░░░░                       ║
-║                        62 / 100                        ║
+║                        70 / 100                        ║
 ║                                                        ║
 ╚════════════════════════════════════════════════════════╝
 ```
@@ -20,18 +20,20 @@
 ```
 ┏━━ 🔥 THE ROAST ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 
- "Almost shippable. Attackers will love it."
+ "So close to launch. So generous to hackers."
 
- Five solid grades and two doors held open for strangers.
- The lock on the front is timing-safe and gorgeous; the two
- side doors are off the hinges entirely. You are the honor
- student who forgot to wear pants to graduation.
+ Genuinely, chef's kiss on the craftsmanship: the timing-safe
+ token compare is gorgeous, CodeQL's in CI, 23 try/catch pairs
+ doing honest work. And then you propped the vault door open
+ with a fire extinguisher — the auth endpoint has no rate
+ limiter, so the first curl's free and so are the next million.
+ A beautiful lock, fitted to a house with no doors.
 
- #NoRateLimiter  #OpenBar  #HeadersOptional
+ Critical: 0    High: 2    Medium: 5
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 
-`62 / 100 · 0 Critical · 2 High · 5 Medium`
+`70 / 100 · 0 Critical · 2 High · 5 Medium`
 
 ---
 
@@ -46,30 +48,30 @@ Oh, *brilliant.* Timing-safe token compare, CodeQL in CI, 23 try/catch pairs, a 
 *Look at this report card. Five solid dimensions and two doors held open for strangers — you're the honor student who forgot to wear pants to graduation.*
 
 ```
- 8-Dimension Readiness — serenakeyitan/tdoc                    62 / 100
+ 8-Dimension Readiness — serenakeyitan/tdoc                    70 / 100
 
-   Error Handling    █████████░   92
-   Tests & CI        █████████░   88
-   Secrets & Creds   ███████░░░   72
-   Auth & Access     ███████░░░   70
-   Observability     ███████░░░   68
-   Input & Data      █████░░░░░   46
-   Deploy Config     █████░░░░░   44
-   Performance       ░░░░░░░░░░    –
+   Error Hdl       ██████████  100
+   Tests & CI      ██████████  100
+   Secrets & Creds ██████████   96
+   Auth & Access   ██████████   98
+   Observability   ██████████   96
+   Input & Data    █████████░   90
+   Deploy Config   ████████░░   81
+   Performance     █████████░   92
                      └────┴────┘
                      0   50  100
 
  DIMENSION               │ SCORE │ BAR   │ STATUS                                       
  ────────────────────────┼───────┼───────┼──────────────────────────────────────────────
- Input & Data Safety     │  46   │ ▓▓░░░ │ The door's open, but you swept the floor fir…
- Deploy Config           │  44   │ ▓▓░░░ │ Shipped to prod with no headers, very brave  
- Observability           │  68   │ ▓▓▓░░ │ You'll hear it broke. Eventually. From a user
- Authentication & Access │  70   │ ▓▓▓▓░ │ Timing-safe now! The 4 routes you recall     
- Secrets & Credentials   │  72   │ ▓▓▓▓░ │ Clean today — a `git add .` from the news    
- Tests & CI              │  88   │ ▓▓▓▓▓ │ CodeQL and an offline suite. Teacher's pet   
- Error Handling          │  92   │ ▓▓▓▓▓ │ 23 try/catch pairs — genuinely, show-off     
- Performance             │  –    │ ░░░░░ │ Not graded — survive launch first, then talk 
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Deploy Config           │ 81    │ ▓▓▓▓░ │ Shipped to prod with no headers, very brave  
+ Input & Data Safety     │ 90    │ ▓▓▓▓░ │ The door's open, but you swept the floor fir…
+ Performance             │ 92    │ ▓▓▓▓▓ │ Edge runtime carries you — no obvious N+1 / …
+ Secrets & Credentials   │ 96    │ ▓▓▓▓▓ │ Clean today — a `git add .` from the news    
+ Observability           │ 96    │ ▓▓▓▓▓ │ You'll hear it broke. Eventually. From a user
+ Authentication & Access │ 98    │ ▓▓▓▓▓ │ Timing-safe now! The 4 routes you recall     
+ Error Handling          │ 100   │ ▓▓▓▓▓ │ 23 try/catch pairs — genuinely, show-off     
+ Tests & CI              │ 100   │ ▓▓▓▓▓ │ CodeQL and an offline suite. Teacher's pet   
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 
 ---

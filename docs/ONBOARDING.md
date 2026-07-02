@@ -68,7 +68,7 @@ What happens, in order:
 3. **Tier selected.** Your answers map to **Hobby/Demo**, **Launch-ready** (default), or
    **Scale/Commercial** — and if the code is riskier than your answers (e.g. a `users`+`password`
    table you didn't mention), the scan upgrades the tier and says so.
-4. **Detect + audit.** It detects which of the 8 verticals actually apply (a static site won't get
+4. **Detect + audit.** It detects which of the 11 verticals actually apply (a static site won't get
    an auth finding) and runs only those, collecting `file:line` evidence.
 5. **Verdict + report.** A deterministic verdict — **Ready to launch / Almost there / Not yet / Do
    not launch** — rendered as a savage, screenshot-worthy scorecard (the blockers roasted, the
