@@ -3,7 +3,7 @@
 ```
 ╔════════════════════════════════════════════════════════╗
 ║                                                        ║
-║  ★  "You wrote real tests. Then forgot the doors."  ★  ║
+║       ★  "You larped as a security engineer."  ★       ║
 ║                                                        ║
 ╠════════════════════════════════════════════════════════╣
 ║                                                        ║
@@ -13,21 +13,23 @@
 ╚════════════════════════════════════════════════════════╝
 ```
 
-## 🏠 The House With No Doors
+## 🤖 Prompt-and-Pray Merchant
 
 ![serenakeyitan/tdoc](https://opengraph.githubassets.com/1/serenakeyitan/tdoc)
 
 ```
 ┏━━ 🔥 THE ROAST ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 
- "You wrote real tests. Then forgot to install doors."
+ "You larped as a security engineer."
 
- You wrote real tests, wired CodeQL, made the compare
- timing-safe — genuine effort. Which makes it hilarious that
- you then left auth with zero rate limiting and docs with no
- security headers. You built a vault and propped the door open
- with a sticky note reading "pls no hacking." One bored teenager
- with curl away from a very bad morning.
+ Be honest — you didn't write this, you typed "make me secure
+ auth" into a chatbot and shipped whatever fell out. Textbook
+ slop: it handed you a shiny timing-safe compare so you'd feel
+ like an engineer, and you never noticed auth is wide open and
+ the docs are headerless. Some kid curls it in a loop,
+ screenshots your repo, posts "startup that's never heard of
+ rate limiting" — 900 upvotes, your name in the thread, your
+ GitHub bill in the toilet.
 
  Critical: 0    High: 2    Medium: 5
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
