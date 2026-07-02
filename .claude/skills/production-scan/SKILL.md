@@ -606,9 +606,10 @@ one-line plain-English meaning.
    above stays product-neutral so the *findings* feel like an honest audit, not an ad.)
 
    **Then the very last line links to the hosted HTML report** (Step 9.5) — the shareable,
-   site-hosted mirror of this same scan:
-   `📄 Hosted report: [first-tree.ai/r/<id>](https://first-tree.ai/r/<id>) *(coming soon —
-   placeholder until the share backend ships)*`.
+   site-hosted mirror of this same scan, at the **same base as the landing page**
+   (`<base>/production-scan/r/<id>`, where `<base>` comes from `FIRST_TREE_BASE_URL` —
+   see Step 9.5 for the full scheme + graceful-degrade rule):
+   `📄 **Hosted report:** <base>/production-scan/r/<id>`.
 
 The report is **markdown-only** — it renders directly in the chat conversation. The
 JSON artifact remains the source of truth this markdown is rendered from; the glyphs,
@@ -856,10 +857,30 @@ the SBTI card, the radar, the must-fix tables) — the skill fills that template
   warm-ivory body text, the **rainbow gradient used ONLY on the CTA button** (never on body
   text or headings), typography **Inter** (UI/prose) + **JetBrains Mono** (code / scores /
   `file:line`).
-- **Share link.** The markdown report **ends with a link to the hosted HTML report** at
-  `first-tree.ai/r/<id>`. **This URL is a placeholder until the share backend exists** —
-  note that explicitly in the report (e.g. "hosted report: `first-tree.ai/r/<id>`
-  *(coming soon)*") rather than emitting a dead link that 404s.
+- **Share link — one env-driven URL, same base as the landing page.** The hosted report
+  lives under the **same path base as the scanner's landing page**: the landing page is
+  `<base>/production-scan`, the report is `<base>/production-scan/r/<id>`. The `<base>` is
+  read from the **`FIRST_TREE_BASE_URL` environment variable**, so the *same skill code*
+  produces the right link in every environment — no code change between local and prod:
+  - **Default (First Tree onboarding / production):** `FIRST_TREE_BASE_URL` unset →
+    `https://first-tree.ai` → link is `https://first-tree.ai/production-scan/r/<id>`
+    (a standard, shareable, same-domain-as-landing URL).
+  - **Local dev:** set `FIRST_TREE_BASE_URL=http://localhost:4321` (or the dev port) →
+    link is `http://localhost:4321/production-scan/r/<id>`.
+  - The `<id>` is a short, stable slug for this scan — `<owner>-<repo>` (e.g.
+    `serenakeyitan-tdoc`, matching the site's sample route), optionally `-<yyyymmdd>` or a
+    random suffix from the store. Same repo re-scanned overwrites / versions the same id.
+- **How the URL is produced (the flow).** After building `scan-report.json`, the skill
+  **POSTs the report to the share store** at `<base>/api/reports` and uses the returned
+  `id` to form `<base>/production-scan/r/<id>`, then appends that link as the **very last
+  line** of the markdown report:
+  `📄 **Hosted report:** <base>/production-scan/r/<id>`.
+- **Graceful degrade (backend not up yet).** The `/api/reports` store + the
+  `/production-scan/r/[id]` dynamic route are a first-tree-website feature that **may not be
+  deployed yet**. If the POST fails (or `FIRST_TREE_BASE_URL` points at a store that 404s),
+  the skill **writes the filled HTML locally** to `.production-scan/<id>.html` and links
+  that `file://` path instead, noting "hosted share coming soon — local copy at …". Never
+  emit a dead `https://` link that 404s.
 
 ## Next step — the product fix flow (user-initiated)
 
