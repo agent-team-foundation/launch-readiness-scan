@@ -58,7 +58,7 @@ English one).
 **What stays English regardless of `report_lang`** (technical surface — translating it
 reads as less professional and risks mistranslating a term): `file:line` evidence, code
 and `diff` snippets, shell/`curl` commands, the 8 dimension names + table headers, the
-letter grades, and the literal label words **Evidence / Root cause / The fix / Verify**
+0–100 scores, and the literal label words **Evidence / Root cause / The fix / Verify**
 (keep these as anchors; the *prose after* each label is in `report_lang`).
 
 ## Step 1 — Calibrate (ask the user)
@@ -121,7 +121,7 @@ The eight verticals (read `references/<key>.md` for each that applies):
 | `tests` | Broadly — app source with real logic (≈always). |
 | `observability` | A server-capable deployable exists (can reach `serious` only at Scale; advisory at Launch-ready — still gates at `minor` → at most Almost there; N/A at Hobby). |
 | `deploy-config` | Any deploy or run surface exists. |
-| `performance` | **Scale tier only**, AND a DB / data layer is imported and used. |
+| `performance` | **All tiers** — baseline check (N+1 / unbounded queries / missing pagination / no caching on hot reads) whenever assessable code exists; deeper load/pooling checks are Scale-only. |
 
 ## Step 3 — Select the tier (defer to `references/tiers.md`)
 
@@ -270,6 +270,7 @@ re-scan read **only the JSON** — Markdown is a human-only leaf.
   "verdict": "Ready to launch | Almost there | Not yet | Do not launch",
   "verdict_reason": "<one line, e.g. '1 serious finding in auth'>",
   "verdict_quip": "<praise-then-stab one-liner GENERATED from THIS scan (never templated), in report_lang; banner-centered, ≤~50 display cells, no emoji; Step 8 假夸真损>",
+  "verdict_handle": "<SBTI-style black-humor CODENAME grown from THIS scan's worst blocker (never a generic label), in report_lang — localized not translated; instantly legible + one-glance-funny, e.g. tdoc's two-doors-open bug → 'The House With No Doors' (EN) / '门户洞开' (ZH). Replaces the plain verdict word on the card headline line; the plain `verdict` string still lives in JSON/logic. Step 8 rule.>",
   "calibration": { "scale": "...", "data": "...", "stage": "...",
                    "type": "..." },                         // captured answers (Q1-Q4)
   "verticals": [
@@ -312,11 +313,14 @@ drives the funnel. Render every section from the JSON; do not summarize away fin
 **Make it look like a designed report — a markdown chat surface should rival the
 polish of an HTML scorecard.** This is the product's first impression; treat the
 formatting as part of the work, not an afterthought. Aim for "rich but portable":
-lean on emoji grade badges, a boxed hero card, tables, score bars, code fences,
+lean on emoji score badges, the SBTI card, tables, score bars, code fences,
 section banners, and horizontal rules. **The report body is PURE markdown — no raw
 HTML at all.** No `<details>`/`<summary>` (it leaks angle brackets in terminals and
 non-GFM previewers — the report must look clean *everywhere* it might be screenshotted),
-no styled `<div>`, no inline CSS, no `<img>` shields. The minors section is a plain
+no styled `<div>`, no inline CSS, no `<img>` shields. **The one allowed image is the
+SBTI card's project screenshot** — a plain markdown image
+(`![owner/repo](https://opengraph.githubassets.com/1/<owner>/<repo>)`), never an HTML
+`<img>`. The minors section is a plain
 `####`-heading list, not a collapsible block. (The one exception is **filed GitHub
 issues** in Step 9, which only ever render on GitHub/GFM — there a `<sub>` footer is
 fine. The chat/markdown *report* stays HTML-free.)
@@ -326,7 +330,7 @@ fine. The chat/markdown *report* stays HTML-free.)
 **Every section renders inside a ` ``` ` code block used as a monospace container** — not
 for code, but to hold ASCII art, box-drawing frames, bars, and column-aligned text that
 only lines up in a fixed-width font. The whole report reads as one cohesive terminal-style
-scorecard: the hero card, the dimension grades, the findings, and each must-fix banner are
+scorecard: the hero card, the score breakdown, the findings, and each must-fix banner are
 all drawn inside fenced containers with `╔═╗ ┏━┓ │ ┼ ─` framing. This is the report's
 signature look — consistent, screenshot-ready, the same in a terminal, a previewer, and on
 GitHub.
@@ -338,9 +342,10 @@ plain monospace text:
   shatter column alignment; markdown tables/links/bold don't render inside a fence at all.
   So inside containers: **tables are hand-drawn ASCII** (`│ ┼ ─` rules, each cell padded to
   its column's display width), and the emoji badges below are replaced by **ASCII marks** —
-  priority `HIGH` / `med` / `crit`, confidence `[x]` confirmed / `[?]` needs-check, grades
-  as bare letters `A B C F –`. Include a one-line legend inside the container
-  (`[x] confirmed  [?] needs-check`) so the marks are self-explaining.
+  priority `HIGH` / `med` / `crit`, confidence `[x]` confirmed / `[?]` needs-check, and
+  dimension health as a **0–100 subscore** (`–` for n/a) — never a letter. Include a
+  one-line legend inside the container (`[x] confirmed  [?] needs-check`) so the marks are
+  self-explaining.
 - **CJK cells are padded by display width**, not character count — measure with
   `east_asian_width` (W/F = 2 cells) so a Chinese/Japanese findings table still lines up.
 
@@ -358,26 +363,38 @@ render the ASCII equivalent of the same thing.
 
 #### The visual vocabulary (use these consistently)
 
-- **Grade badge glyph** — pair every letter grade with a colored disc so it reads at a
-  glance: `A → 🟢` · `B → 🟢` · `C → 🟠` · `F → 🔴` · `– (n/a) → ⚪`. Always write the
-  glyph then the bold letter: `🟠 **C**`. **Inside a container**, use the bare letter
-  (`A B C F –`) — no disc.
+- **Score badge glyph** — pair a dimension's subscore with a colored disc so its health
+  reads at a glance: `≥85 → 🟢` · `60–84 → 🟠` · `<60 → 🔴` · `n/a → ⚪`. Write the glyph
+  then the bold number: `🟠 **58**`. **Inside a container**, drop the disc — the number
+  and its bar carry it. (These thresholds are display only; the number is the truth.)
 - **Priority badge** — fatal → `🔴 Critical` · serious → `🟠 High` · minor → `🟡 Medium`.
   **Inside a container**, the ASCII mark is `crit` / `HIGH` / `med`.
 - **Confidence glyph** — `confirmed → ✅ confirmed` · `needs-check → ⚠️ needs-check`.
   Never show a bare `needs-check`; the glyph signals "we couldn't fully verify this."
   **Inside a container**, use `[x]` confirmed / `[?]` needs-check with an inline legend.
-- **Score bar** — a 10-cell block bar built from `█` (filled) and `░` (empty) to render
-  a 0–100 readiness score visually, e.g. `` `███████░░░` 69 ``. Derive the overall
-  score deterministically from the `findings`: start at 100 and subtract a penalty per
-  finding — fatal 40, serious 15, minor 4 — but **halve the penalty for any
-  `needs-check` finding** (we couldn't confirm the problem is real, so it shouldn't dock
-  as hard as a confirmed one). Floor at 0; fill cells = `round(score/10)`. This keeps a
-  repo whose only issues are unverifiable edge-config items from scoring punishingly low.
-  Per dimension, a 5-cell bar
-  `▓`/`░` keyed off its grade (A→5, B→4, C→2, F→1, –→0 cells) gives the table a
-  mini-chart feel. These bars are the markdown stand-in for the HTML report's rings.
-- **Section banner** — each major section (Dimension grades, Findings by priority,
+- **Scores are the scoring system — NUMBERS ONLY, no letter grades.** The report scores
+  everything on a **0–100 numeric scale**. There are no A/B/C/F letters anywhere — not
+  overall, not per dimension, not in the radar, not in tables, not in any card or box. A
+  number is more honest and more shareable than a letter bucket ("62" reads as "so close";
+  "C" reads as "meh").
+  - **Overall score (0–100).** Start at 100 and subtract a penalty per finding — fatal
+    40, serious 15, minor 4 — but **halve the penalty for any `needs-check` finding** (we
+    couldn't confirm it's real, so it shouldn't dock as hard as a confirmed one). Floor at
+    0, round to an integer. This keeps a repo whose only issues are unverifiable
+    edge-config items from scoring punishingly low.
+  - **Per-dimension subscore (0–100).** The **same** penalty math, but scoped to *that
+    dimension's own findings*: start at 100, subtract the (confidence-weighted) penalties
+    for findings owned by that vertical, floor at 0. A vertical with no findings = 100; an
+    `n/a` vertical (not applicable at this tier) is shown as `–`, not a number, and is
+    excluded from the radar and the average. The overall score is NOT the mean of
+    subscores — it's computed globally from all findings above; subscores just localize
+    *where* the points were lost.
+  - **Score bar** — a 10-cell block bar (`█` filled / `░` empty), `round(score/10)` cells,
+    for the overall score in the container header. Per dimension in the detail table, a
+    10-cell bar keyed to its subscore (`round(subscore/10)`), so the table reads as a
+    mini-chart. In the HTML report the same subscores drive the 8-axis radar polygon
+    (radius = subscore%). No letters — the bar + the number ARE the score.
+- **Section banner** — each major section (Score breakdown, Findings by priority,
   Must-fix) is introduced by a heavy-rule banner instead of a bare `###`, so the report
   reads as distinct zones like a printed scorecard. Put the banner on its **own one-line
   code fence** (the fence keeps `━` monospace so it renders as a solid rule):
@@ -394,90 +411,95 @@ render the ASCII equivalent of the same thing.
   (it stays the boxed hero card) or the minors (they're a plain `####` list); a banner
   is for the three mid-report sections only.
 
-**Grade mapping (overall + per dimension), so the report carries grades.** Overall:
-`Ready to launch → A` · `Almost there → B` · `Not yet → C` · `Do not launch → F`.
-Per dimension (worst finding in that vertical): no findings / pass → **A** · worst is
-minor → **B** · worst is serious → **C** · worst is fatal → **F** · `n/a` → **–**.
+**Scoring (overall + per dimension) — numbers only, never letters.** The overall 0–100
+score and each dimension's 0–100 subscore are computed by the penalty math above. The
+`verdict` string (Ready to launch / Almost there / Not yet / Do not launch) still comes
+from the deterministic decision function and is shown as words next to the score — but there
+is **no letter grade** anywhere. The score is the headline number; the verdict is its
+one-line plain-English meaning.
 
 #### Section order
 
-1. **Hero card — a boxed scorecard with the quip as a top banner.** Open with a drawn
-   box-art card inside a ` ``` ` code fence (the fence is required so the `╔═╗║╚╝`
-   borders stay monospace). The **`verdict_quip` is the top banner** — the first thing
-   anyone sees when they screenshot the report — set off by a `╠═╣` divider from the
-   data block below it, flanked by `★ … ★`, and centered. Below the divider: the repo
-   slug, tier, the big letter grade in its `┌─┐` inner box, the score bar + score +
-   verdict, and the severity tally. e.g.
+1. **The SBTI card — the shareable unit (this is the screenshot).** The card is a
+   **ghfind-dark vertical layout** and is the one artifact a user screenshots and posts.
+   Render it as a tight vertical stack, top to bottom, in **exactly this order**:
+   - **(a) Repo pill** — the `owner/repo` slug as a small pill/label at the top.
+   - **(b) Big 0–100 score** — the overall score as the largest number on the card
+     (the number, never a letter), with the 10-cell score bar + `NN / 100` under it.
+   - **(c) `verdict_handle` line** — the emoji + the SBTI codename (e.g. `🏠 The House
+     With No Doors`), on its own headline line. **This line occupies the ghfind "ELITE"
+     position** — the codename REPLACES the plain verdict word here. (The plain `verdict`
+     string still exists in the JSON and drives the decision logic; it just isn't the
+     headline on the card.)
+   - **(d) Project screenshot** — the repo's GitHub OG image, embedded as a markdown
+     image: `![owner/repo](https://opengraph.githubassets.com/1/<owner>/<repo>)`. This is
+     the one place the report body carries an `<img>`-equivalent (a real markdown image),
+     because the card is the screenshot unit and needs a visual. Fill `<owner>/<repo>`
+     from the `repo` slug.
+   - **(e) 🔥 Roast box** — a boxed block containing: the **one-sentence roast**
+     (`verdict_quip`, the praise-then-stab hook), then the **TL;DR roast paragraph** (2–3
+     savage sentences summarizing the worst of the scan, Step 8 voice), then **hashtag
+     badges** (a few `#…` tags grown from this scan, e.g. `#NoRateLimiter #OpenBar`).
+   - **(f) Standing line** — a one-line footer: the score + the blocker counts
+     (`62 / 100 · 0 Critical · 2 High · 5 Medium`).
 
-   ```
-   ╔════════════════════════════════════════════════════════╗
-   ║                                                        ║
-   ║   ★  "Almost shippable. Attackers will love it."  ★    ║
-   ║                                                        ║
-   ╠════════════════════════════════════════════════════════╣
-   ║                                                        ║
-   ║   LAUNCH READINESS                       ┌─────────┐   ║
-   ║   serenakeyitan/tdoc                     │    C    │   ║
-   ║   Launch-ready tier                      └─────────┘   ║
-   ║                                                        ║
-   ║   ███████░░░   71 / 100   ·   Not yet                  ║
-   ║   0 Critical   2 High   5 Medium   1 n/a               ║
-   ║                                                        ║
-   ╚════════════════════════════════════════════════════════╝
-   ```
+   **The card's four must-have elements** (everything else is framing): the **project
+   screenshot**, the **score**, the **one-sentence roast**, and the **TL;DR roast**. If
+   any of those four is missing, the card is incomplete.
 
-   **The banner `verdict_quip`** is the praise-then-stab one-liner (Step 8 — 假夸真损):
-   fake-praise the near-pass, then stab the worst blocker, in `report_lang`, localized
-   not translated. It's centered in the banner and is the loudest thing in the report —
-   that placement is deliberate, the quip is the hook that gets the report shared.
-   **Alignment is mandatory and load-bearing: every line between the borders must be the
-   same display width so the right `║` lines up.** Because emoji render two cells wide
-   and break box alignment, **use NO emoji inside the card** — plain `0 Critical
-   2 High …` counts, not `🔴 0`; and the quip is pure ASCII/CJK text, no emoji.
-   (Emoji are fine everywhere else — tables, banners, findings — just never inside this
-   drawn box.) Because CJK glyphs render two cells wide, **measure display width** (e.g.
-   `east_asian_width` W/F = 2 cells) for every line — the centered quip especially — so
-   a glyph that's one cell too wide can't silently break the right border. Use a fixed
-   inner width of **56** (the wider card lets the quip breathe and keeps the longest
-   localized quip ~13 cells clear of the edge); pad/center each line to it.
+   **The 8-axis radar is NOT inside the card.** It lives OUTSIDE, heading the
+   `📊 SCORE BREAKDOWN` detail section below the card (Section-order item 4). The card
+   stays a clean vertical scorecard; the radar is the drill-down.
+
+   Any monospace/boxed portion of the card (the score block, the roast box) follows the
+   container rules: **no emoji inside a drawn box** (the `🔥`/handle emoji sit on markdown
+   lines, not inside `╔═╗` frames), and **measure display width** with `east_asian_width`
+   (W/F = 2 cells) so CJK codenames and roasts don't break box alignment. The
+   `verdict_handle` and `verdict_quip` are localized per `report_lang` (localized, not
+   translated — Step 8).
+
    Follow the card with **one or two sentences of hero prose** (Step 8 voice,
    praise-then-stab) that concede what's real, then pivot to the open doors. (The
-   recommendation/severity counts live in the card, so there is no separate at-a-glance
+   score/handle/severity counts live in the card, so there is no separate at-a-glance
    line.)
 2. **If hard-capped:** one line stating the cap and why (which fatal/serious; if the
    run is `needs-check`-dominated on core authz, lead with the unverifiable surface —
    "I could not confirm your data is protected; verify this first" — never a
    reassuring "go check a dashboard").
-4. **`---` rule, then the `📊 DIMENSION GRADES` banner.** Lead this section with an
-   **at-a-glance overview chart**, then the detail table (chart = overall impression,
-   table = the specifics). Both list the same 8 verticals sorted worst-grade-first.
+4. **`---` rule, then the `📊 SCORE BREAKDOWN` banner.** This section lives **below the
+   hero card** — the 8-axis radar / overview chart is NOT inside the shareable card; it
+   heads this detail section instead. Lead with the **at-a-glance overview chart (the
+   radar)**, then the detail table (chart = overall impression, table = the specifics).
+   Both list the same 8 verticals sorted worst-score-first.
 
-   **The overview chart** — a horizontal bar "radar" inside a ` ``` ` code fence (the
+   **The overview chart (the 8-axis radar)** — a horizontal bar "radar" inside a ` ``` `
+   code fence (the
    fence is required so the monospace alignment holds). One row per vertical: a
-   left-aligned name (pad to a fixed width), a **10-cell `█`/`░` bar**, and the letter
-   grade. Bar fill by grade: `A→9 · B→7 · C→5 · F→1 · –→0` cells. Header the fence with
-   the `repo` slug + overall score + grade; foot it with a `0 · 50 · 100` axis so the
-   bars read as percentages. This is the markdown analogue of the HTML report's radar /
-   ring cluster — one glance shows the whole shape. Example:
+   left-aligned name (pad to a fixed width), a **10-cell `█`/`░` bar**, and the
+   **0–100 subscore** (`–` for n/a). Bar fill = `round(subscore/10)` cells. Header the
+   fence with the `repo` slug + overall score (unified formula, #6 — 62 for tdoc, not 71);
+   foot it with a `0 · 50 · 100` axis so the bars read as percentages. This is the
+   markdown analogue of the HTML report's radar / ring cluster — one glance shows the whole
+   shape. Example:
 
    ```
-   8-Dimension Readiness — owner/repo                  69 / 100 · Grade C
+   8-Dimension Readiness — owner/repo                        62 / 100
 
-     Error Handling    █████████░  A
-     Tests & CI        █████████░  A
-     Secrets & Creds   ███████░░░  B
-     Input & Data      █████░░░░░  C
-     Performance       ░░░░░░░░░░  –
+     Error Handling    █████████░   92
+     Tests & CI        █████████░   88
+     Secrets & Creds   ███████░░░   72
+     Input & Data      █████░░░░░   48
+     Performance       ░░░░░░░░░░    –
                        └────┴────┘
                        0   50  100
    ```
 
    **The detail table** — a **hand-drawn ASCII table inside the same container** as the
-   chart (or its own fenced container), columns **DIMENSION** (full name) · **GRADE**
-   (bare letter `A B C F –`) · **SCORE** (the 5-cell `▓`/`░` mini-bar) · **STATUS** (the
+   chart (or its own fenced container), columns **DIMENSION** (full name) · **SUBSCORE**
+   (the 0–100 number, `–` for n/a) · **BAR** (the 5-cell `▓`/`░` mini-bar) · **STATUS** (the
    savage barb — a passing dimension gloats, a failing one stings). Draw it with `│ ┼ ─`
    rules and pad every cell to its column's display width. Same worst-first sort as the
-   chart. No emoji, no markdown pipes.
+   chart. No letters, no emoji, no markdown pipes.
 5. **The `FINDINGS BY PRIORITY` banner container** — a **hand-drawn ASCII table** sorted
    crit → HIGH → med, columns **PRIO** (`crit`/`HIGH`/`med`) · **AREA** (full vertical
    name) · **ISSUE** (the praise-then-stab barb; `rule` tightened to a phrase) · **CONF**
@@ -485,25 +507,25 @@ minor → **B** · worst is serious → **C** · worst is fatal → **F** · `n/
    container. Pad every cell to its column's display width (CJK = 2 cells) so the `│`
    rules line up.
 6. **`---` rule, then the `🔧 MUST-FIX BEFORE LAUNCH` banner** — for each fatal/serious
-   finding, a `####` sub-section whose **heading is the savage one-liner** (priority
-   badge + a roast title for the problem, e.g. `#### 🟠 Congrats — you built a free
-   brute-force playground`). Then **one or two lines of roast** (Step 8 voice) painting
-   why this is funny-bad. Then a **hard pivot** to the structured, dead-serious
-   remediation — these four bolded labels are mandatory and carry **zero jokes** (this
-   structure must not collapse into one `Fix:` line):
-   - **Evidence** — the `evidence` `file:line` in a code fence. Straight.
-   - **Root cause** — one precise sentence: what's actually wrong and why it matters at
-     this tier. Straight.
-   - **The fix** — the concrete change: exact file/setting, and a `diff`- or
-     language-fenced **before→after** snippet where it helps. Expand the terse JSON
-     `fix` into something the user could hand to an agent and have it act — do not just
-     restate it. Straight, copy-pasteable, correct.
-   - **Verify** — a command to run, header to `curl`, or test to add that proves it's
-     fixed. Straight.
+   finding, a **roast headline followed by a compact table** — NOT a big stacked card.
+   The heading is the savage one-liner (priority badge + a roast title, e.g. `#### 🟠
+   Congrats — you built a free brute-force playground`), optionally one line of roast
+   lead under it (Step 8 voice). Then the **hard pivot** to a **compact markdown table**
+   whose rows are the four mandatory, dead-serious labels — this replaces the old stacked
+   `**Evidence** / **Root cause** / …` block. The four rows carry **zero jokes**:
 
-   The roast lives in the heading + the lead-in lines only; everything from **Evidence**
-   down is clean engineering. Put a `---` between consecutive must-fix sub-sections so
-   each reads as its own card.
+   | | |
+   |---|---|
+   | **Evidence** | the `evidence` `file:line` (inline code). Straight. |
+   | **Root cause** | one precise sentence: what's actually wrong and why it matters at this tier. Straight. |
+   | **The fix** | the concrete change: exact file/setting + a `diff`/language-fenced before→after snippet where it helps. Expand the terse JSON `fix` into something the user could hand to an agent — don't just restate it. Copy-pasteable, correct. |
+   | **Verify** | a command to run, header to `curl`, or test to add that proves it's fixed. Straight. |
+
+   **On mobile the table stacks and code wraps** — keep each cell self-contained so a
+   narrow viewport still reads top-to-bottom. The roast lives in the heading + optional
+   lead line only; **Evidence / Root cause / The fix / Verify** stay dead-serious clean
+   engineering. Put a `---` between consecutive must-fix tables so each reads as its own
+   unit.
 7. **The `📋 ALSO NOTED (N)` banner container, then a plain markdown list.** Like the
    must-fix remediation, minors carry inline `` `file:line` `` and code, so the list
    itself is **real markdown** (a container would mangle the inline code) — only the
@@ -527,9 +549,14 @@ minor → **B** · worst is serious → **C** · worst is fatal → **F** · `n/
    First Tree. (This is the one place First Tree is named in the report body; the roast
    above stays product-neutral so the *findings* feel like an honest audit, not an ad.)
 
+   **Then the very last line links to the hosted HTML report** (Step 9.5) — the shareable,
+   site-hosted mirror of this same scan:
+   `📄 Hosted report: [first-tree.ai/r/<id>](https://first-tree.ai/r/<id>) *(coming soon —
+   placeholder until the share backend ships)*`.
+
 The report is **markdown-only** — it renders directly in the chat conversation. The
 JSON artifact remains the source of truth this markdown is rendered from; the glyphs,
-bars, and grades above are presentation derived from it, never new data.
+bars, and scores above are presentation derived from it, never new data.
 
 See [`docs/example-report.md`](../../../docs/example-report.md) for a full worked
 example of this shape rendered from a real scan (use it as the formatting reference),
@@ -570,6 +597,19 @@ Three places the praise-then-stab structure must appear:
 - **each finding headline** — the compliment-shaped setup that turns out to be the wound
   ("Congrats — you built a free brute-force playground": the "congrats" is the fake praise,
   the playground is the no-rate-limiter stab).
+
+**The `verdict_handle` — an SBTI-style codename (the card headline).** Generate a short,
+SBTI-style black-humor **codename** grown from **THIS scan's single worst problem** — the
+top blocker — and put it in the ghfind "ELITE" position on the SBTI card (it **replaces the
+plain verdict word** there; the plain `verdict` string still lives in the JSON and drives
+the logic). Rules:
+- **Instantly legible + one-glance-funny** — a reader gets the joke in a beat (e.g. tdoc's
+  two-doors-open bug → `🏠 The House With No Doors`).
+- **Grown from the top blocker, never a generic label** — no "NEEDS WORK", no "AT RISK";
+  the codename must name *this* repo's worst flaw, so two different scans never share a handle.
+- **Localized, not translated** — English uses a native English joke; Chinese uses Chinese
+  黑话 (e.g. `门户洞开`), per `report_lang`. Same welded-to-the-bug rule as the quip.
+- Pair it with a fitting emoji on the headline line.
 
 **Keep the joke welded to the bug, not the culture.** Localize the *flavor* of the cut
 (how that culture is sarcastic), but the punchline must still describe the technical fact —
@@ -622,7 +662,7 @@ copy-paste remediation (and filed issues — see below).
 - the **findings table `Issue` column** — phrase each as a small praise-then-stab barb
   ("Auth wide open, but at least it's *consistently* wide open"), not a flat label
 - the **dimension table `Status` column** — let the passes gloat and the fails sting
-  ("A — flawless, show-off" / "C — so close, so exposed")
+  ("100 — flawless, show-off" / "48 — so close, so exposed"); numbers, never letters
 - **every minor line** — the one-liner fix gets a barb too ("`.env` un-ignored — one
   `git add .` from a very bad day")
 
@@ -692,6 +732,28 @@ itself.
   whole run — present the report, say issues couldn't be filed, and move on.
 - **One owner per fact** still holds: one issue per finding `id`, never two issues for the
   same underlying problem.
+
+## Step 9.5 — HTML report (a page on first-tree-website, not a standalone file)
+
+Alongside the markdown chat report, the skill also produces an **HTML report** — but it
+is **NOT a standalone `.html` file**. It is a **page on the first-tree-website**: an Astro
+page wrapped in `BaseLayout` so it inherits the site's shared **Nav + Footer + design
+tokens**. Use `references/report-template.html` as the **visual contract** (the layout,
+the SBTI card, the radar, the must-fix tables) — the skill fills that template from
+`scan-report.json` (the same single source of truth the markdown renders from).
+
+- **Same voice, same numbers.** The HTML mirror carries the **identical savage 假夸真损
+  voice**, the same **`verdict_handle`** codename in the ghfind "ELITE" position, and the
+  same **0–100 scores** (numbers only, no letters) as the markdown report. It is a mirror,
+  not a re-derivation.
+- **Accent = the deployed `/production-scan` visual.** Dark background `#040404`,
+  warm-ivory body text, the **rainbow gradient used ONLY on the CTA button** (never on body
+  text or headings), typography **Inter** (UI/prose) + **JetBrains Mono** (code / scores /
+  `file:line`).
+- **Share link.** The markdown report **ends with a link to the hosted HTML report** at
+  `first-tree.ai/r/<id>`. **This URL is a placeholder until the share backend exists** —
+  note that explicitly in the report (e.g. "hosted report: `first-tree.ai/r/<id>`
+  *(coming soon)*") rather than emitting a dead link that 404s.
 
 ## Next step — the product fix flow (user-initiated)
 

@@ -1,3 +1,5 @@
+`serenakeyitan/tdoc`
+
 ```
 ╔════════════════════════════════════════════════════════╗
 ║                                                        ║
@@ -5,48 +7,68 @@
 ║                                                        ║
 ╠════════════════════════════════════════════════════════╣
 ║                                                        ║
-║   LAUNCH READINESS                       ┌─────────┐   ║
-║   serenakeyitan/tdoc                     │    C    │   ║
-║   Launch-ready tier                      └─────────┘   ║
-║                                                        ║
-║   ███████░░░   71 / 100   ·   Not yet                  ║
-║   0 Critical   2 High   5 Medium   1 n/a               ║
+║                       ██████░░░░                       ║
+║                        62 / 100                        ║
 ║                                                        ║
 ╚════════════════════════════════════════════════════════╝
 ```
+
+## 🏠 The House With No Doors
+
+![serenakeyitan/tdoc](https://opengraph.githubassets.com/1/serenakeyitan/tdoc)
+
+```
+┏━━ 🔥 THE ROAST ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+
+ "Almost shippable. Attackers will love it."
+
+ Five solid grades and two doors held open for strangers.
+ The lock on the front is timing-safe and gorgeous; the two
+ side doors are off the hinges entirely. You are the honor
+ student who forgot to wear pants to graduation.
+
+ #NoRateLimiter  #OpenBar  #HeadersOptional
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+```
+
+`62 / 100 · 0 Critical · 2 High · 5 Medium`
+
+---
 
 Oh, *brilliant.* Timing-safe token compare, CodeQL in CI, 23 try/catch pairs, a real offline test suite — you clearly know how to lock a door. Which makes it all the more impressive that you fitted that gorgeous lock to a house with two side doors taken clean off the hinges. No rate limiter on auth, zero security headers on served docs. "It's behind Cloudflare" is doing a lot of unpaid overtime in that sentence. Verify those two at the edge or they graduate from `needs-check` to `incident`.
 
 ---
 
-*Look at this report card. Five solid grades and two doors held open for strangers — you're the honor student who forgot to wear pants to graduation.*
+```
+┏━━ 📊 SCORE BREAKDOWN ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+```
+
+*Look at this report card. Five solid dimensions and two doors held open for strangers — you're the honor student who forgot to wear pants to graduation.*
 
 ```
-┏━━ DIMENSION GRADES ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+ 8-Dimension Readiness — serenakeyitan/tdoc                    62 / 100
 
- 8-Dimension Readiness — serenakeyitan/tdoc          71 / 100 · Grade C
-
-   Error Handling    █████████░  A
-   Tests & CI        █████████░  A
-   Secrets & Creds   ███████░░░  B
-   Auth & Access     ███████░░░  B
-   Observability     ███████░░░  B
-   Input & Data      █████░░░░░  C
-   Deploy Config     █████░░░░░  C
-   Performance       ░░░░░░░░░░  –
+   Error Handling    █████████░   92
+   Tests & CI        █████████░   88
+   Secrets & Creds   ███████░░░   72
+   Auth & Access     ███████░░░   70
+   Observability     ███████░░░   68
+   Input & Data      █████░░░░░   46
+   Deploy Config     █████░░░░░   44
+   Performance       ░░░░░░░░░░    –
                      └────┴────┘
                      0   50  100
 
- DIMENSION               │ GRD │ SCORE │ STATUS                                       
- ────────────────────────┼─────┼───────┼──────────────────────────────────────────────
- Input & Data Safety     │ C   │ ▓▓░░░ │ The door's open, but you swept the floor fir…
- Deploy Config           │ C   │ ▓▓░░░ │ Shipped to prod with no headers, very brave  
- Secrets & Credentials   │ B   │ ▓▓▓▓░ │ Clean today — a `git add .` from the news    
- Authentication & Access │ B   │ ▓▓▓▓░ │ Timing-safe now! The 4 routes you recall     
- Observability           │ B   │ ▓▓▓▓░ │ You'll hear it broke. Eventually. From a user
- Error Handling          │ A   │ ▓▓▓▓▓ │ 23 try/catch pairs — genuinely, show-off     
- Tests & CI              │ A   │ ▓▓▓▓▓ │ CodeQL and an offline suite. Teacher's pet   
- Performance             │ –   │ ░░░░░ │ Not graded — survive launch first, then talk 
+ DIMENSION               │ SCORE │ BAR   │ STATUS                                       
+ ────────────────────────┼───────┼───────┼──────────────────────────────────────────────
+ Input & Data Safety     │  46   │ ▓▓░░░ │ The door's open, but you swept the floor fir…
+ Deploy Config           │  44   │ ▓▓░░░ │ Shipped to prod with no headers, very brave  
+ Observability           │  68   │ ▓▓▓░░ │ You'll hear it broke. Eventually. From a user
+ Authentication & Access │  70   │ ▓▓▓▓░ │ Timing-safe now! The 4 routes you recall     
+ Secrets & Credentials   │  72   │ ▓▓▓▓░ │ Clean today — a `git add .` from the news    
+ Tests & CI              │  88   │ ▓▓▓▓▓ │ CodeQL and an offline suite. Teacher's pet   
+ Error Handling          │  92   │ ▓▓▓▓▓ │ 23 try/catch pairs — genuinely, show-off     
+ Performance             │  –    │ ░░░░░ │ Not graded — survive launch first, then talk 
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 
@@ -81,19 +103,14 @@ Oh, *brilliant.* Timing-safe token compare, CodeQL in CI, 23 try/catch pairs, a 
 
 #### 🟠 Congrats — you built a free brute-force playground
 
-`/api/auth/device/start` has no rate limiter, no gatekeeper, nothing. It's not an auth endpoint, it's a charity: open 24/7, unlimited servings, welcoming every stranger who'd like to grind your GitHub Device Flow quota into dust. The attacker doesn't even need a brain — `while true` is longer than your defense code. "But I only have a few users" — sure, right up until someone `curl`s it eight million times.
+*It's not an auth endpoint, it's a charity: open 24/7, unlimited servings, welcoming every stranger who'd like to grind your GitHub Device Flow quota into dust. The attacker doesn't even need a brain — `while true` is longer than your defense code.*
 
-**Evidence**
-```
-worker/worker.js:1631 — POST /api/auth/device/start
-worker/worker.js:1650 — POST /api/auth/device/poll
-proxy GitHub Device Flow with no rate limiter wired
-(searched worker.js + wrangler.toml: no KV/DO per-IP cap, no edge rule)
-```
-
-**Root cause** — Unthrottled auth endpoints let an attacker brute-force device codes or burn your GitHub Device Flow quota; at Launch-ready, any public auth surface needs a per-IP + per-account + global cap.
-
-**The fix** — Add a Cloudflare rate-limiting rule on `/api/auth/device/*`, or an in-worker per-IP cap via KV. Minimal in-worker guard:
+| | |
+|---|---|
+| **Evidence** | `worker/worker.js:1631` (`POST /api/auth/device/start`), `worker/worker.js:1650` (`POST /api/auth/device/poll`) — proxy GitHub Device Flow with no rate limiter wired. Searched `worker.js` + `wrangler.toml`: no KV/DO per-IP cap, no edge rule. |
+| **Root cause** | Unthrottled auth endpoints let an attacker brute-force device codes or burn your GitHub Device Flow quota; at Launch-ready, any public auth surface needs a per-IP + per-account + global cap. |
+| **The fix** | Add a Cloudflare rate-limiting rule on `/api/auth/device/*`, or an in-worker per-IP cap via KV (snippet below). |
+| **Verify** | `for i in $(seq 1 15); do curl -s -o /dev/null -w "%{http_code}\n" https://<worker>/api/auth/device/start; done` should start returning `429` after the cap. |
 
 ```js
 // worker.js — before proxying to GitHub
@@ -104,24 +121,18 @@ if (n > 10) return new Response("rate limited", { status: 429 });
 await env.RL.put(key, String(n + 1), { expirationTtl: 60 });
 ```
 
-**Verify** — `for i in $(seq 1 15); do curl -s -o /dev/null -w "%{http_code}\n" https://<worker>/api/auth/device/start; done` should start returning `429` after the cap.
-
 ---
 
 #### 🟠 You serve other people's HTML on your own origin and call it a day
 
-You're an HTML publisher whose served docs ship with zero security headers — no CSP, no `X-Frame-Options`, no `nosniff`. So any doc can be iframed into a clickjacking trap or MIME-sniffed into executing, on *your* origin. You built a printing press and forgot the part where the ink doesn't set the building on fire. This one's not theoretical for your product shape.
+*You built a printing press and forgot the part where the ink doesn't set the building on fire. Any doc can be iframed into a clickjacking trap or MIME-sniffed into executing, on your origin. This one's not theoretical for your product shape.*
 
-**Evidence**
-```
-worker/worker.js:1616 — doc-serve / fork-export Response sets Content-Type
-only; no CSP / X-Frame-Options / X-Content-Type-Options / Referrer-Policy / HSTS;
-worker serves author HTML on its own origin (clickjacking/MIME-sniff in scope)
-```
-
-**Root cause** — Author HTML is served from the worker's own origin with no framing or MIME-sniff protection, so a malicious or compromised doc can be clickjacked or sniffed into executing — a real risk for an HTML publisher.
-
-**The fix** — Add the headers in the `html()` helper (or a Cloudflare Transform Rule):
+| | |
+|---|---|
+| **Evidence** | `worker/worker.js:1616` — doc-serve / fork-export `Response` sets `Content-Type` only; no CSP / `X-Frame-Options` / `X-Content-Type-Options` / `Referrer-Policy` / HSTS. Worker serves author HTML on its own origin (clickjacking / MIME-sniff in scope). |
+| **Root cause** | Author HTML is served from the worker's own origin with no framing or MIME-sniff protection, so a malicious or compromised doc can be clickjacked or sniffed into executing — a real risk for an HTML publisher. |
+| **The fix** | Add the headers in the `html()` helper (or a Cloudflare Transform Rule); diff below. |
+| **Verify** | `curl -sI https://<worker>/d/<slug>/v/1 | grep -iE 'x-content-type|referrer|content-security|strict-transport'` should list all four. |
 
 ```diff
   return new Response(body, {
@@ -134,8 +145,6 @@ worker serves author HTML on its own origin (clickjacking/MIME-sniff in scope)
     },
   });
 ```
-
-**Verify** — `curl -sI https://<worker>/d/<slug>/v/1 | grep -iE 'x-content-type|referrer|content-security|strict-transport'` should list all four.
 
 ---
 

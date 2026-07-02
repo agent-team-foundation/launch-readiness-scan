@@ -18,17 +18,26 @@ negative signal is present.** Two runs of the same repo at the same tier must yi
 
 ## 1. Applies when
 
-Applies **only when the chosen tier is Scale / Commercial** (thousands+ users, OR charging money, OR
-already live at size — including the upgrade path where detected reality bumps a softer answer to
-Scale), **AND** a database / data layer is imported AND used:
+**Performance applies at EVERY tier.** A **baseline performance check** — obvious N+1, unbounded /
+no-LIMIT queries, blocking hot paths, missing pagination, no caching on hot reads — runs at Hobby,
+Launch-ready, AND Scale **whenever the relevant code exists**, regardless of tier. The module must
+always produce a subscore; **tier alone must NOT force `n/a`.** The **deeper scale-only checks** (load
+behaviour under real volume, connection-pooling depth, and the other Scale-gated rows in §3) stay
+gated to Scale — but the baseline runs everywhere.
+
+The baseline requires that a database / data layer (or a comparable hot path) is imported AND used:
 
 - a query-executing DB client (pg, mysql2, sqlite3, prisma, drizzle, knex, supabase,
   mongoose/mongodb, SQLAlchemy, Django ORM, ActiveRecord, TypeORM, Sequelize); or
 - a schema / migration source (`schema.prisma`, `migrations/*.sql`, Django `migrations/*.py`, Rails
   `db/schema.rb` / `db/migrate/*`, drizzle schema, knex migrations).
 
-When ambiguous (a DB client is imported but query usage is unclear) and the tier is Scale, the module
-**applies** and findings are marked `needs-check` — bias toward auditing.
+When ambiguous (a DB client is imported but query usage is unclear), the module **applies** and
+findings are marked `needs-check` — bias toward auditing.
+
+The module may still be **`n/a` only** when there is genuinely **no assessable surface** — a pure
+static site, no data layer, and no hot path. It must **never** be `n/a` purely because the tier is
+below Scale.
 
 **Determine the DB dialect FIRST** (FK auto-indexing differs per engine — §2B). Read it from the
 client/driver + schema: `pg`/`postgres://`/Prisma `provider = postgresql`/Django `postgresql`/Rails
@@ -36,13 +45,12 @@ client/driver + schema: `pg`/`postgres://`/Prisma `provider = postgresql`/Django
 `*.sqlite`/`provider = sqlite` → **SQLite**. If the dialect can't be determined, treat FK
 auto-indexing as **absent** and mark that sub-finding `needs-check`.
 
-**N/A wording (verbatim):**
-- Below Scale tier:
-  `N/A — Performance & scale is only audited at Scale tier; judged at <tier> level, so it was not run.`
-- Scale tier, no data layer:
-  `N/A — No database or data layer detected (no query-executing client, no schema/migration files); performance & scale not applicable.`
+**N/A wording (verbatim) — only when there is no assessable surface, NEVER because tier < Scale:**
+- No assessable surface (any tier):
+  `N/A — No database or data layer detected (no query-executing client, no schema/migration files) and no hot path; performance not applicable.`
 
-If the tier is Hobby or Launch-ready the module does not run and emits no advisory notes.
+The baseline runs at Hobby and Launch-ready too — it does not emit an "only at Scale" N/A note. Only
+the deeper Scale-gated checks (§3) are withheld below Scale; the baseline always produces a subscore.
 
 ## 2. What to look for
 
@@ -174,28 +182,35 @@ both literally present. When in doubt, **stay silent**.
 
 ## 3. Per-tier severity table
 
+Baseline findings (N+1, unbounded/no-LIMIT, over-fetch, deep-offset, no-caching, hot/cold FK) are
+scored at **every** tier. Only the deeper Scale-only checks are withheld below Scale.
+
 | Finding | Hobby / Demo | Launch-ready | Scale / Commercial | Confidence |
 | --- | --- | --- | --- | --- |
-| N+1 query in a loop / `Promise.all`-map over fetched rows | N-A | N-A | **serious** | confirmed |
-| Unindexed FK that is **used/hot**, dialect doesn't auto-index (Postgres/SQLite raw-SQL; Prisma `@relation`; Rails `belongs_to` w/o migration index) | N-A | N-A | **serious** | confirmed (live-DB rider folded into evidence) |
-| Unindexed FK that is **cold** (declared, never queried/cascaded in repo) | N-A | N-A | minor | confirmed |
-| Unbounded no-LIMIT query on a potentially-growing table (slice-after-fetch = extra evidence, not a new finding) | N-A | N-A | minor | needs-check |
-| `SELECT *` / column over-fetch on a wide or growing table | N-A | N-A | minor | confirmed |
-| Deep-offset pagination (or offset/page param with no finite page size) | N-A | N-A | minor | needs-check |
-| No caching on a clearly expensive in-handler hot path | N-A | N-A | minor | needs-check |
+| N+1 query in a loop / `Promise.all`-map over fetched rows | minor | **serious** | **serious** | confirmed |
+| Unindexed FK that is **used/hot**, dialect doesn't auto-index (Postgres/SQLite raw-SQL; Prisma `@relation`; Rails `belongs_to` w/o migration index) | minor | **serious** | **serious** | confirmed (live-DB rider folded into evidence) |
+| Unindexed FK that is **cold** (declared, never queried/cascaded in repo) | minor | minor | minor | confirmed |
+| Unbounded no-LIMIT query on a potentially-growing table (slice-after-fetch = extra evidence, not a new finding) | minor | minor | minor | needs-check |
+| `SELECT *` / column over-fetch on a wide or growing table | minor | minor | minor | confirmed |
+| Deep-offset pagination (or offset/page param with no finite page size) | minor | minor | minor | needs-check |
+| No caching on a clearly expensive in-handler hot path | minor | minor | minor | needs-check |
 
-Tier rule (`references/tiers.md`): the module runs **only at Scale**; Hobby/Launch-ready are N-A by
-design (the same code is harmless until you have the rows). Honesty notes:
+Tier rule (`references/tiers.md`): the **baseline runs at every tier**; only the deeper Scale-only
+checks (load behaviour, connection-pooling depth) are withheld below Scale. At Hobby the same code is
+lower-stakes (fewer rows), so the two high-precision structural findings soften to `minor`; they rise
+to `serious` at Launch-ready and Scale. Honesty notes:
 - **Nothing here is ever fatal.** Real impact (row counts, in-front cache, live load) can't be
   confirmed statically → every finding **caps at serious**. The cap — not the `confidence` flag — is
   where impact uncertainty lives.
-- **Severity asymmetry is intentional.** Only the two high-precision structural findings — **N+1** and
-  a **used/hot unindexed FK** — are serious (either caps the verdict at "Not yet", which is correct).
-  The cardinality-/off-repo-dependent guesses (unbounded no-LIMIT, over-fetch, deep-offset, no-caching,
-  cold FK) are **minor**, so a single uncertain guess doesn't alone cap the verdict — keeps the section
-  quiet and trusted.
-- **Workload caveat:** the Scale gate keys on users + money + live-at-size, so a Launch-ready app with
-  a genuinely large dataset / batch imports despite modest users is skipped here (documented v1 limit).
+- **Severity asymmetry is intentional.** At Launch-ready and Scale, only the two high-precision
+  structural findings — **N+1** and a **used/hot unindexed FK** — are serious (either caps the verdict
+  at "Not yet", which is correct). The cardinality-/off-repo-dependent guesses (unbounded no-LIMIT,
+  over-fetch, deep-offset, no-caching, cold FK) are **minor**, so a single uncertain guess doesn't
+  alone cap the verdict — keeps the section quiet and trusted. At Hobby every baseline finding is
+  `minor` (lower stakes, fewer rows) but the section still runs and produces a subscore.
+- **Workload caveat:** because the baseline runs at every tier, a Launch-ready app with a genuinely
+  large dataset / batch imports despite modest users is still audited here; only the deeper Scale-only
+  checks (load behaviour, connection-pooling depth) wait for the Scale gate.
 
 ## 4. Calibrated examples
 

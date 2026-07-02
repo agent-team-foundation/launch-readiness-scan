@@ -1,4 +1,6 @@
-> 注:这是 `report_lang: "zh"` 的样例 —— 人话(毒舌、headline、roast、Root cause 后的散文、CTA、issue 标题)全用中文,而 `file:line`、代码 diff、curl、维度名/表头、字母等级、`Evidence / Root cause / The fix / Verify` 标签词保持英文。
+> 注:这是 `report_lang: "zh"` 的样例 —— 人话(毒舌、headline、roast、Root cause 后的散文、CTA、issue 标题)全用中文,而 `file:line`、代码 diff、curl、维度名/表头、`0–100` 分数、`Evidence / Root cause / The fix / Verify` 标签词保持英文。分数是唯一的评级 —— 只有数字,没有字母等级。
+
+`serenakeyitan/tdoc`
 
 ```
 ╔════════════════════════════════════════════════════════╗
@@ -7,48 +9,48 @@
 ║                                                        ║
 ╠════════════════════════════════════════════════════════╣
 ║                                                        ║
-║   LAUNCH READINESS                       ┌─────────┐   ║
-║   serenakeyitan/tdoc                     │    C    │   ║
-║   Launch-ready tier                      └─────────┘   ║
-║                                                        ║
-║   ███████░░░   71 / 100   ·   Not yet                  ║
-║   0 Critical   2 High   5 Medium   1 n/a               ║
+║                       ██████░░░░                       ║
+║                        62 / 100                        ║
 ║                                                        ║
 ╚════════════════════════════════════════════════════════╝
 ```
+
+## 🏠 门户洞开
+
+![serenakeyitan/tdoc](https://opengraph.githubassets.com/1/serenakeyitan/tdoc)
 
 行,timing-safe 你修了、CodeQL 也进 CI 了、23 对 try/catch、还有一整套离线测试 —— 看得出你很会上锁。所以你把这么漂亮一把锁,装在一栋卸了两扇侧门的房子上,就更显本事了。auth 零限流,对外文档零安全头。"反正前面有 Cloudflare 挡着"这句话承担了过多它扛不起的责任。这两个要么去边缘验掉,要么等着它们从 `needs-check` 升级成 `incident`。
 
 ---
 
-*瞧瞧这张成绩单。五科漂亮分数,外加两扇为陌生人敞着的门 —— 你就是那个忘穿裤子来毕业典礼的优等生。*
+*瞧瞧这张成绩单。六项数字都挺好看,外加两扇为陌生人敞着的门 —— 你就是那个忘穿裤子来毕业典礼的优等生。*
 
 ```
 ┏━━ DIMENSION GRADES ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 
- 8-Dimension Readiness — serenakeyitan/tdoc          71 / 100 · Grade C
+ 8-Dimension Readiness — serenakeyitan/tdoc                      62 / 100
 
-   Error Handling    █████████░  A
-   Tests & CI        █████████░  A
-   Secrets & Creds   ███████░░░  B
-   Auth & Access     ███████░░░  B
-   Observability     ███████░░░  B
-   Input & Data      █████░░░░░  C
-   Deploy Config     █████░░░░░  C
-   Performance       ░░░░░░░░░░  –
+   Error Handling    ██████████  100
+   Tests & CI        ██████████  100
+   Auth & Access     ██████████   98
+   Secrets & Creds   █████████░   96
+   Observability     █████████░   96
+   Input & Data      █████████░   90
+   Deploy Config     ████████░░   81
+   Performance       ░░░░░░░░░░    –
                      └────┴────┘
                      0   50  100
 
- DIMENSION               │ GRD │ SCORE │ STATUS                                      
- ────────────────────────┼─────┼───────┼─────────────────────────────────────────────
- Input & Data Safety     │ C   │ ▓▓░░░ │ 门是开着的,不过你先把地扫干净了             
- Deploy Config           │ C   │ ▓▓░░░ │ 一件安全头没穿就上了 prod,挺勇的            
- Secrets & Credentials   │ B   │ ▓▓▓▓░ │ 今天是干净的 —— 离上头条差一个 git add      
- Authentication & Access │ B   │ ▓▓▓▓░ │ 现在 timing-safe 了!你记得的那 4 条         
- Observability           │ B   │ ▓▓▓▓░ │ 你会知道它挂了的。早晚。从用户那儿          
- Error Handling          │ A   │ ▓▓▓▓▓ │ 23 对 try/catch —— 真的,炫技                
- Tests & CI              │ A   │ ▓▓▓▓▓ │ CodeQL 加离线套件。老师的宠儿               
- Performance             │ –   │ ░░░░░ │ 不评 —— 先活过上线,再谈这个                 
+ DIMENSION               │ SCORE │ BAR        │ STATUS                                
+ ────────────────────────┼───────┼────────────┼────────────────────────────────────────
+ Error Handling          │  100  │ ██████████ │ 23 对 try/catch —— 真的,炫技          
+ Tests & CI              │  100  │ ██████████ │ CodeQL 加离线套件。老师的宠儿          
+ Authentication & Access │   98  │ ██████████ │ 现在 timing-safe 了!你记得的那 4 条    
+ Secrets & Credentials   │   96  │ █████████░ │ 今天是干净的 —— 离上头条差一个 git add 
+ Observability           │   96  │ █████████░ │ 你会知道它挂了的。早晚。从用户那儿     
+ Input & Data Safety     │   90  │ █████████░ │ 门是开着的,不过你先把地扫干净了       
+ Deploy Config           │   81  │ ████████░░ │ 一件安全头没穿就上了 prod,挺勇的      
+ Performance             │    –  │ ░░░░░░░░░░ │ 不评 —— 先活过上线,再谈这个           
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 
@@ -61,13 +63,13 @@
 
  PRIO │ AREA       │ ISSUE                                        │ CONF
  ─────┼────────────┼──────────────────────────────────────────────┼─────
- HIGH │ Input/Data │ auth 接口 24 小时营业,没保安,免费续杯        │ [?] 
- HIGH │ Deploy     │ 你发布 HTML,然后忘了安全头这回事             │ [x] 
+ HIGH │ Input/Data │ auth 接口 24 小时营业,没保安,免费续杯      │ [?] 
+ HIGH │ Deploy     │ 你发布 HTML,然后忘了安全头这回事            │ [x] 
  med  │ Secrets    │ `.env` 没忽略 —— 给未来的翻车预装好了        │ [x] 
- med  │ Input/Data │ 作者 HTML 逐字 serve —— self-XSS,但很温馨    │ [?] 
- med  │ Deploy     │ CORS 写 `*` —— 全世界都受邀,但愿是故意的     │ [x] 
- med  │ Auth       │ 守了 4 条路由;第 5 条是未来的惊喜            │ [?] 
- med  │ Observ.    │ 错误写进了一个没人看的日志                   │ [x] 
+ med  │ Input/Data │ 作者 HTML 逐字 serve —— self-XSS,但很温馨   │ [?] 
+ med  │ Deploy     │ CORS 写 `*` —— 全世界都受邀,但愿是故意的    │ [x] 
+ med  │ Auth       │ 守了 4 条路由;第 5 条是未来的惊喜           │ [?] 
+ med  │ Observ.    │ 错误写进了一个没人看的日志                  │ [x] 
 
  [x] confirmed   [?] needs-check
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
@@ -79,34 +81,59 @@
 ┏━━ 🔧 MUST-FIX BEFORE LAUNCH ━━━━━━━━━━━━━━━━━┓
 ```
 
-*只有两件事挡在你和 A 之间。下面这部分,我不开玩笑了,直接告诉你怎么把它们补上。*
+*只有两件事挡在你和 100 分之间。下面这部分,我不开玩笑了,直接告诉你怎么把它们补上。*
 
 #### 🟠 恭喜!你给全世界开了一个免费的爆破靶场
 
 `/api/auth/device/start` —— 限流?没有。门卫?没有。一丝防备?没有。你不是写了个 auth 接口,你是写了个慈善项目:免费、无限量、24 小时营业,专门招待想刷爆你 GitHub 配额的陌生人。攻击者甚至不用动脑,`while true` 比你的防护代码还长。"可是我只有几个用户啊" —— 是的,在被人 `curl` 八百万次之前。
 
-**Evidence**
-```
-worker/worker.js:1631 — POST /api/auth/device/start
-worker/worker.js:1650 — POST /api/auth/device/poll
-proxy GitHub Device Flow with no rate limiter wired
-```
-
-**Root cause** —— 不限流的 auth 接口让攻击者可以暴力穷举 device code、或烧穿你的 Device Flow 配额;在 Launch-ready 这一档,任何对外的鉴权入口都需要 per-IP + per-account + 全局 的限流。
-
-**The fix** —— 在 `/api/auth/device/*` 上加一条 Cloudflare 限流规则,或在 worker 里用 KV 做 per-IP 上限:
+| | |
+|---|---|
+| **Evidence** | `worker/worker.js:1631` — POST /api/auth/device/start · `worker/worker.js:1650` — POST /api/auth/device/poll · proxy GitHub Device Flow with no rate limiter wired · (searched worker.js + wrangler.toml: no KV/DO per-IP cap, no edge rule) |
+| **Root cause** | 不限流的 auth 接口让攻击者可以暴力穷举 device code、或烧穿你的 GitHub Device Flow 配额;在 Launch-ready 这一档,任何对外的鉴权入口都需要 per-IP + per-account + 全局 的限流。 |
+| **The fix** | 在 `/api/auth/device/*` 上加一条 Cloudflare 限流规则,或在 worker 里用 KV 做 per-IP 上限。 |
+| **Verify** | 连打这个接口 15 次,看是否在超过上限后开始返回 `429`。 |
 
 ```js
+// worker.js — before proxying to GitHub
 const ip = request.headers.get("CF-Connecting-IP");
-const n = Number(await env.RL.get(`rl:device:${ip}`)) || 0;
+const key = `rl:device:${ip}`;
+const n = Number(await env.RL.get(key)) || 0;
 if (n > 10) return new Response("rate limited", { status: 429 });
-await env.RL.put(`rl:device:${ip}`, String(n + 1), { expirationTtl: 60 });
+await env.RL.put(key, String(n + 1), { expirationTtl: 60 });
 ```
-
-**Verify** —— 连打这个接口 15 次,看是否在超过上限后开始返回 `429`:
 
 ```bash
 for i in $(seq 1 15); do curl -s -o /dev/null -w "%{http_code}\n" https://<worker>/api/auth/device/start; done
+```
+
+---
+
+#### 🟠 你在自己的 origin 上 serve 别人的 HTML,然后就下班了
+
+你是个 HTML 发布平台,可你 serve 出去的文档零安全头 —— 没有 CSP、没有 `X-Frame-Options`、没有 `nosniff`。于是任何一篇文档都能被 iframe 进钓鱼陷阱、或被 MIME-sniff 成可执行,而且是在*你自己的* origin 上。你造了台印刷机,却忘了给油墨加"别把楼点着"这一步。就你这产品形态,这可不是纸上谈兵。
+
+| | |
+|---|---|
+| **Evidence** | `worker/worker.js:1616` — doc-serve / fork-export Response sets Content-Type only; no CSP / X-Frame-Options / X-Content-Type-Options / Referrer-Policy / HSTS; worker serves author HTML on its own origin (clickjacking/MIME-sniff in scope) |
+| **Root cause** | 作者 HTML 直接从 worker 自己的 origin serve,既没有 framing 保护也没有 MIME-sniff 保护,一篇被攻陷或恶意的文档就能被 clickjack 或被 sniff 成可执行 —— 对一个 HTML 发布平台来说是实打实的风险。 |
+| **The fix** | 在 `html()` helper 里(或用一条 Cloudflare Transform Rule)加上这几个头。 |
+| **Verify** | `curl -sI` 打一篇文档,确认四个头都在。 |
+
+```diff
+  return new Response(body, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
++     "X-Content-Type-Options": "nosniff",
++     "Referrer-Policy": "strict-origin-when-cross-origin",
++     "Content-Security-Policy": "frame-ancestors 'self'",
++     "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    },
+  });
+```
+
+```bash
+curl -sI https://<worker>/d/<slug>/v/1 | grep -iE 'x-content-type|referrer|content-security|strict-transport'
 ```
 
 ---
