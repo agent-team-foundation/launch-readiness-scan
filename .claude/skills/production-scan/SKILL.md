@@ -40,6 +40,11 @@ restate or second-guess its rules here.
   deterministically; the judge function is a table, not a vibe.
 - **Do not fix here.** The scan reports and offers the fix; fixing is a separate,
   user-initiated step (see "Next step").
+- **Single model, Claude only.** The entire scan runs on one Claude model in a single
+  agent — no Codex, no second model, no fan-out to other providers. (The AI-provider names
+  in `secrets.md` / `rate-limiting.md` are *detection targets* — keys and endpoints to find
+  in the user's repo — not models this skill runs on. `docs/REVIEWS.md` mentions Codex only
+  as a historical build-time reviewer of the design, not a runtime dependency.)
 
 ## Step 0 — Language (ask first, before anything else)
 
@@ -50,10 +55,10 @@ to English if they skip.
 
 Record it as `report_lang` in the JSON. **Everything human-facing renders in that
 language** — the savage voice, headlines, roasts, root-cause sentences, section intros,
-the CTA, and every filed issue's title + roast lead. The roast must be *equally* savage
-and idiomatic in the chosen language — translate the *spirit*, not word-for-word (a
-Chinese report should read like a native Chinese roast, not a stiff translation of the
-English one).
+and the CTA. The roast must be *equally* savage and idiomatic in the chosen language —
+translate the *spirit*, not word-for-word (a Chinese report should read like a native
+Chinese roast, not a stiff translation of the English one). **Filed GitHub issues (Step 9)
+are the exception: their body is professional in `report_lang`, no roast** — see Step 9.
 
 **What stays English regardless of `report_lang`** (technical surface — translating it
 reads as less professional and risks mistranslating a term): `file:line` evidence, code
@@ -370,8 +375,13 @@ render the ASCII equivalent of the same thing.
 
 #### The visual vocabulary (use these consistently)
 
-- **Score badge glyph** — pair a dimension's subscore with a colored disc so its health
-  reads at a glance: `≥85 → 🟢` · `60–84 → 🟠` · `<60 → 🔴` · `n/a → ⚪`. Write the glyph
+- **Score badge glyph — STRICT thresholds (green is earned, not given).** Pair a subscore
+  (or the overall score) with a colored disc: **`≥95 → 🟢`** · `75–94 → 🟠` · `<75 → 🔴` ·
+  `n/a → ⚪`. Green means near-perfect — 95+, essentially clean. Anything with even one
+  finding is orange at best; a blocker is red. This mirrors the severe penalties: a single
+  minor (−12) already drops a dimension to 88 = orange, so green truly signals "nothing to
+  fix here." Same thresholds for the overall score and every per-dimension subscore. Write
+  the glyph
   then the bold number: `🟠 **58**`. **Inside a container**, drop the disc — the number
   and its bar carry it. (These thresholds are display only; the number is the truth.)
 - **Priority badge** — fatal → `🔴 Critical` · serious → `🟠 High` · minor → `🟡 Medium`.
@@ -384,41 +394,41 @@ render the ASCII equivalent of the same thing.
   overall, not per dimension, not in the radar, not in tables, not in any card or box. A
   number is more honest and more shareable than a letter bucket ("70" reads as "so close";
   "C" reads as "meh").
-  - **Per-dimension subscore (0–100).** Start at 100, subtract a penalty per finding
-    **owned by that vertical** — fatal 40, serious 15, minor 4 — but **halve the penalty
-    for any `needs-check` finding** (we couldn't confirm it's real, so it shouldn't dock as
-    hard as a confirmed one). Floor at 0, round to an integer. A vertical with no findings =
-    100; an `n/a` vertical (not applicable at this tier) is shown as `–`, not a number, and
-    is excluded from the radar and from the overall computation.
-  - **Overall score (0–100) — METHOD B: weighted average + blocker cap.** Compute it in
-    two steps, not as a global penalty sum:
-    1. **`base` = the mean of the applicable per-dimension subscores** (exclude every `n/a`
-       dimension from the mean — a `–` dimension contributes nothing, not a zero).
-    2. **`cap`** = the honesty ceiling set by the worst finding anywhere in scope:
-       - **40** if any **Critical / fatal** finding exists,
-       - else **70** if any **High / serious** finding exists,
-       - else **89** if only **minor** findings exist,
-       - else **100** (nothing in scope).
-    3. **`overall = min(base, cap)`**, floored at 0 and rounded to an integer.
+  - **Per-dimension subscore (0–100) — SEVERE penalties.** Start at 100, subtract per
+    finding **owned by that vertical**: **fatal −60, serious −40, minor −12**. No
+    needs-check discount — an unverified serious still docks the full 40 (bias toward
+    scaring the user into checking). Floor at 0, round to an integer. A vertical with no
+    findings = 100; an `n/a` vertical is shown as `–`, excluded from the radar and the
+    average. **The severity IS the subscore** — one serious finding alone drops a dimension
+    to ~48-60, one fatal to ~40 or below. If a dimension reads 80+, it genuinely has at most
+    a minor or two; a blocker must visibly crater its own dimension's number.
+  - **Overall score (0–100) — the DIRECT AVERAGE of the applicable subscores.** No cap, no
+    global penalty sum, no second formula: `overall = round(mean(subscores of applicable
+    dimensions))`, excluding every `n/a` (`–`) dimension. Because the per-dimension
+    penalties are severe, blockers can't hide — a couple of cratered dimensions (48, 48)
+    drag the mean down on their own, and the headline number always reconciles to the
+    numbers shown in the breakdown (no "70 overall but every dimension is 90+" confusion).
+    The average *is* the score; the breakdown *is* the math.
 
-    **Why METHOD B and not a plain average.** Averaging *alone* lets a couple of High
-    blockers get diluted into a falsely-green score — many strong dimensions drown out two
-    open doors, and the headline lies. The **cap keeps the headline honest**: the moment
-    there's a real blocker, the overall number cannot climb past the ceiling that blocker
-    earns, no matter how good everything else is. The mean still rewards genuinely broad
-    quality *below* the cap, so a repo with one High reads differently from a repo with a
+    **Why direct-average + severe penalties (not a cap).** A cap made the overall number
+    disagree with the visible subscores (confusing). Severe per-dimension penalties fix it
+    at the source: the blocker tanks its own dimension, the average reflects it honestly,
+    and the two numbers always agree. A repo with one High reads differently from one with a
     High plus five Mediums.
 
-    **Worked example (tdoc).** Subscores `{100, 100, 96, 98, 96, 90, 81, 92}` (Performance
-    is `n/a`, excluded) → `base` = mean = **94**. But the scan has **2 High / serious**
-    findings and **0 Critical**, so `cap` = **70**. `overall = min(94, 70)` = **70**. The
-    mean says 94; the cap tells the truth. This is why tdoc reports **70**, not 94.
+    **Worked example (tdoc), severe penalties.** Per dimension: Error Handling **100**,
+    Tests & CI **100** (no findings); Secrets **88**, Auth **88**, Observability **88**,
+    Performance **88** (one minor each: 100−12); Input & Data Safety **48** and Deploy
+    Config **48** (each has one serious + one minor: 100−40−12). `overall` = direct mean
+    of `{100,100,88,88,88,48,48,88}` = **81**. The two cratered 48s are the blockers,
+    visible in the breakdown, and the 81 is exactly their average with the rest — the
+    headline and the breakdown always agree.
   - **Score bar** — a 10-cell block bar (`█` filled / `░` empty), `round(score/10)` cells,
     for the overall score in the container header. Per dimension in the detail table, a
     10-cell bar keyed to its subscore (`round(subscore/10)`), so the table reads as a
     mini-chart. In the HTML report the same subscores drive the radar polygon (now up to
     11 axes — one per applicable dimension; `n/a` dimensions are excluded from the radar and
-    from the average, consistent with METHOD B; radius = subscore%). No letters — the bar +
+    from the average; radius = subscore%). No letters — the bar +
     the number ARE the score.
 - **Section banner** — each major section (Score breakdown, Findings by priority,
   Must-fix) is introduced by a heavy-rule banner instead of a bare `###`, so the report
@@ -438,8 +448,10 @@ render the ASCII equivalent of the same thing.
   is for the three mid-report sections only.
 
 **Scoring (overall + per dimension) — numbers only, never letters.** Each dimension's
-0–100 subscore is computed by the penalty math above; the overall 0–100 score is METHOD B
-(mean of applicable subscores, then capped by the worst finding). The
+0–100 subscore is computed by the severe penalty math above; the overall 0–100 score is
+the **direct average** of the applicable subscores (no cap — the severe per-dimension
+penalties make blockers crater their own dimension, so the mean tells the truth on its
+own). The
 `verdict` string (Ready to launch / Almost there / Not yet / Do not launch) still comes
 from the deterministic decision function and is shown as words next to the score — but there
 is **no letter grade** anywhere. The score is the headline number; the verdict is its
@@ -464,11 +476,14 @@ one-line plain-English meaning.
      because the card is the screenshot unit and needs a visual. Fill `<owner>/<repo>`
      from the `repo` slug.
    - **(e) 🔥 Roast box** — a boxed block containing: the **one-sentence roast**
-     (`verdict_quip`, the praise-then-stab hook), then the **TL;DR roast paragraph** (2–3
-     savage sentences summarizing the worst of the scan, Step 8 voice), then the
-     **severity-graded finding chips** (see the finding-summary convention below).
+     (`verdict_quip`, the praise-then-stab hook), then the **TL;DR roast paragraph**, then
+     the **severity-graded finding chips** (see the finding-summary convention below).
+     **HARD LIMIT: the TL;DR roast body is ≤ 60 words.** It's a punchy screenshot caption,
+     not an essay — 2–3 sentences, max spice, every word earning its place. If it runs
+     long, cut it; a tight 45-word roast hits harder than a rambling 100-word one. (Counts
+     words in `report_lang`; for CJK, aim for a comparably tight ~2–3 sentence body.)
    - **(f) Standing line** — a one-line footer: the score + the blocker counts
-     (`70 / 100 · 0 Critical · 2 High · 5 Medium`).
+     (`81 / 100 · 0 Critical · 2 High · 5 Medium`).
 
    **Finding-summary convention (the card's severity chips).** Replace the old hashtag
    meme tags with **severity-graded finding chips** drawn straight from `summary`:
@@ -510,7 +525,7 @@ one-line plain-English meaning.
    card; it heads this detail section instead. Lead with the **at-a-glance overview chart
    (the radar)**, then the detail table (chart = overall impression, table = the specifics).
    Both list the same applicable verticals sorted worst-score-first (`n/a` dimensions are
-   excluded from the radar and the average, consistent with METHOD B — so a pure-web repo
+   excluded from the radar and the average — so a pure-web repo
    with `mobile` n/a shows fewer than 11 axes).
 
    **The overview chart (the radar, up to 11 axes)** — a horizontal bar "radar" inside a ` ``` `
@@ -518,13 +533,13 @@ one-line plain-English meaning.
    fence is required so the monospace alignment holds). One row per vertical: a
    left-aligned name (pad to a fixed width), a **10-cell `█`/`░` bar**, and the
    **0–100 subscore** (`–` for n/a). Bar fill = `round(subscore/10)` cells. Header the
-   fence with the `repo` slug + overall score (METHOD B, #6 — 70 for tdoc: mean 94 capped at 70 by the 2 High findings, not the raw mean);
+   fence with the `repo` slug + overall score (the direct average of subscores — 81 for tdoc);
    foot it with a `0 · 50 · 100` axis so the bars read as percentages. This is the
    markdown analogue of the HTML report's radar / ring cluster — one glance shows the whole
    shape. Example:
 
    ```
-   Readiness — owner/repo                                    70 / 100
+   Readiness — owner/repo                                    81 / 100
 
      Error Handling    █████████░   92
      Tests & CI        █████████░   88
@@ -604,39 +619,58 @@ example of this shape rendered from a real scan (use it as the formatting refere
 and [`docs/example-report-zh.md`](../../../docs/example-report-zh.md) for the same scan
 rendered with `report_lang: "zh"` (human prose in Chinese, technical surface in English).
 
-## Step 8 — Voice (fixed: savage, shareable — but only on the diagnosis)
+## Step 8 — Voice (fixed: r/RoastMe savage — max spice, fun over "professional")
 
-Every report is written in the **same voice**, regardless of who's reading: blistering,
-funny, screenshot-worthy. This is a growth surface — people share a roast, they don't
-share a checklist. The roast is what gets the repo posted on Twitter; the rigor is what
-makes them trust the fix. Both have to be true at once.
+**FUN FIRST — this is entertainment that happens to be correct, not a pentest report that
+happens to be funny.** The whole point is a screenshot-worthy roast people *want* to share;
+the security substance rides along underneath. When "professional tone" and "funnier" fight,
+**funnier wins** everywhere except the fix code itself (see the split below). Do NOT hedge,
+do NOT write like a consultant, do NOT soften. If it reads like something a security vendor
+would email you, it's wrong — rewrite it meaner and funnier.
 
-**The one hard rule — roast the code, never the coder.** The target is always the code,
-the config, the decision ("this endpoint", "this `*` CORS", "shipping with no rate
-limiter") — **never the person** ("you're a bad developer", "you clearly don't know").
-No insults aimed at the human. Punch at the artifact; the human is the one you're trying
-to convert, not humiliate. Keep it the kind of savage someone screenshots *about their
-own repo* and laughs, not the kind that makes them close the tab.
+**The register — full r/RoastMe, dialed to MAXIMUM. Roast them into the ground.** Think the
+single top reply on r/RoastMe / "roast my startup" — the one that's so brutal and so specific
+the victim upvotes it themselves. Talk to **"you"**, the person who shipped this. Go at the
+builder hard: their laziness, their 2am vibe-coding, their "shipped the first thing the AI
+said" habits ("you didn't write software, you played slot machine with an LLM and cashed out
+early", "this is what 'works on my machine' looks like right before it works on everyone's
+machine"). Sarcasm, mock-sympathy, fake-applause, incredulity — all on the table. The ONLY
+limits: (1) no protected-class / genuinely personal cruelty (roast their *engineering
+choices and habits*, not their worth as a human), and (2) every burn is **earned by a real
+`file:line` finding** — savage, but never a lie. Meaner is better as long as it's true and
+about the code/decisions.
 
-**The signature move — praise-then-stab (假夸真损).** This is the *structure* of the
-whole diagnosis, not a one-off line. Every roast beat hands the reader a compliment, then
-twists it into the exact vulnerability: **fake praise → real cut, and the cut names a
-specific bug.** "You even fixed the timing-safe compare — gold star. One lock, on a house
-with the front door taken off." "So close to launch. So generous to hackers." The praise
-makes the stab land; the stab has to point at a real `file:line` finding, never a generic
-sneer. A cut that doesn't name a concrete flaw is just noise — cut it.
+**The exception — filed GitHub issues stay PROFESSIONAL (Step 9).** The roast lives in the
+*conversation report* and the *shareable card*. But an issue opened on the user's real public
+repo is seen by their collaborators and the world — those must be **straight, professional,
+zero roast**: plain title, Evidence / Root cause / The fix / Verify, done. Never put the
+savage voice into a filed issue. (Fun in the report; professional in their repo.)
 
-**The register — MID-SPICY (funnier than dry, still professional).** Dial the comedy up a
-notch past deadpan: the roast should be genuinely *funny*, the kind of line that gets
-screenshotted, while never tipping into mean-spirited or unprofessional. The recipe is
-**real praise, then a stab that names the bug with a vivid, concrete metaphor** — an image
-the reader can *see*. The praise is sincere (chef's-kiss the actual craftsmanship: "the
-timing-safe compare is genuinely gorgeous"), so the stab lands harder. Then name the flaw
-funnily and specifically: "propped the vault door open with a fire extinguisher", "the
-first curl's free", "a house with no doors". Mid-spicy means the metaphor does the cutting
-— never a bare insult, never a limp "this could be better." Every image must still *be* the
-vulnerability (an open door = an unauthed route, a free first curl = no rate limiter), so
-the joke and the finding are the same sentence.
+**Read the repo's personality and roast THAT.** Two archetypes to name explicitly when the
+evidence fits:
+- **AI slop** — copy-pasted, no thought: dead code, contradictory patterns, `TODO: fix
+  this`, three auth libraries half-wired, comments that don't match the code, obvious
+  one-shot-prompt output. Call it: "this is what happens when you ship the first thing the
+  model spat out — no brain attached", "peak vibe-coded slop", "you didn't write this, you
+  *summoned* it."
+- **古法/artisanal (suspiciously un-AI)** — hand-rolled everything, reinventing wheels,
+  ignoring the framework, bespoke crypto, 2015 patterns: "古法手搓" / "老法师木鱼敲了三年"
+  / "you hand-carved a JWT parser like it's a woodworking hobby". Roast the over-engineering
+  and the reinvented-badly wheels.
+
+**Predict the launch-day disaster ("上线之后 ___").** The most shareable beat: paint the
+specific incident this repo is walking into. "Launch this and your first *viral moment* is a
+stranger's `while(true)` draining your GitHub quota at 3am while you sleep." "You're not one
+bug from a breach — you're one bored teenager with `curl` away." Concrete, near-future,
+grown from the actual blocker.
+
+**Still praise-then-stab (假夸真损) as the spine.** Even at full RoastMe, lead with *sincere*
+praise where earned ("okay, I owe you an apology — you actually wrote tests, wired CodeQL,
+made the compare timing-safe; genuine effort") so the stab lands 10× harder ("…which makes
+it *hilarious* that you then left the front door wide open with a sticky note reading 'pls
+no hacking'"). If the repo earns no praise (pure slop), skip the fake-praise and go straight
+savage — but the cut still names a real bug. The praise is the setup; the named vulnerability
+is the punchline; the launch-day prediction is the mic drop.
 
 Three places the praise-then-stab structure must appear:
 - **`verdict_quip`** — the one-line review in the **top banner** of the scorecard (see
@@ -719,12 +753,14 @@ copy-paste remediation (and filed issues — see below).
 - **every minor line** — the one-liner fix gets a barb too ("`.env` un-ignored — one
   `git add .` from a very bad day")
 
-- 🧊 **Dead serious, zero jokes — the ONLY exceptions:** **`Evidence`, `Root cause`,
-  `The fix`, the before→after code/diff, and `Verify`.** The moment you're telling them
-  *what to actually change*, the comedy stops cold. These are precise, correct,
-  copy-pasteable engineering. A roast with a wrong or hand-wavy fix is worse than no roast
-  — it reads as "this tool is all mouth." Keep these byte-for-byte as professional as a
-  senior review. (Filed GitHub issues in Step 9 also stay professional in the body.)
+- 🔧 **Correct, but it can stay light — `Evidence`, `Root cause`, `The fix`, the
+  code/diff, `Verify`.** The **code, the `file:line`, the command must be exactly right**
+  — a wrong or hand-wavy fix is worse than no roast ("all mouth, no fix"). But the prose
+  *around* the code doesn't have to go stiff-consultant: a one-line quip before the diff is
+  fine ("the fix is four lines you'll wish you'd written yesterday:"). Fun-first applies
+  here too — just never at the cost of the fix being **correct and copy-pasteable**. The
+  hard line is accuracy, not solemnity. (Filed GitHub issues in Step 9 are the real
+  exception — those stay fully professional, no quips, because they're in the user's repo.)
 
 So each must-fix block is **savage headline + roast → then a hard pivot to clean,
 professional remediation.** The whiplash is the point: it's funny *and* it's right.

@@ -19,7 +19,9 @@ Built as a lead-gen / value surface for [first-tree.ai](https://first-tree.ai).
 5. **Produces a report** — a savage, screenshot-worthy scorecard (grades, a readiness score, the
    blockers roasted) whose **fix instructions stay dead-serious and copy-pasteable** — plus a
    machine-readable `scan-report.json` contract. It can also **file a GitHub issue per blocker**
-   in the scanned repo. The roast targets the code, never the coder.
+   in the scanned repo. The roast is full r/RoastMe register — it goes at the builder and
+   the code both (their choices, habits, AI-slop-vs-古法 tells, and the launch-day disaster
+   they're walking into), always earned by a real `file:line` finding, never a cheap insult.
 
 ## The three audit tiers
 

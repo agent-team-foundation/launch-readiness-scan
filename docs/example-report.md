@@ -3,12 +3,12 @@
 ```
 ╔════════════════════════════════════════════════════════╗
 ║                                                        ║
-║  ★  "So close to launch. So generous to hackers."  ★   ║
+║  ★  "You wrote real tests. Then forgot the doors."  ★  ║
 ║                                                        ║
 ╠════════════════════════════════════════════════════════╣
 ║                                                        ║
-║                       ██████░░░░                       ║
-║                        70 / 100                        ║
+║                       ████████░░                       ║
+║                        81 / 100                        ║
 ║                                                        ║
 ╚════════════════════════════════════════════════════════╝
 ```
@@ -20,24 +20,24 @@
 ```
 ┏━━ 🔥 THE ROAST ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 
- "So close to launch. So generous to hackers."
+ "You wrote real tests. Then forgot to install doors."
 
- Genuinely, chef's kiss on the craftsmanship: the timing-safe
- token compare is gorgeous, CodeQL's in CI, 23 try/catch pairs
- doing honest work. And then you propped the vault door open
- with a fire extinguisher — the auth endpoint has no rate
- limiter, so the first curl's free and so are the next million.
- A beautiful lock, fitted to a house with no doors.
+ You wrote real tests, wired CodeQL, made the compare
+ timing-safe — genuine effort. Which makes it hilarious that
+ you then left auth with zero rate limiting and docs with no
+ security headers. You built a vault and propped the door open
+ with a sticky note reading "pls no hacking." One bored teenager
+ with curl away from a very bad morning.
 
  Critical: 0    High: 2    Medium: 5
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 
-`70 / 100 · 0 Critical · 2 High · 5 Medium`
+`81 / 100 · 0 Critical · 2 High · 5 Medium`
 
 ---
 
-Oh, *brilliant.* Timing-safe token compare, CodeQL in CI, 23 try/catch pairs, a real offline test suite — you clearly know how to lock a door. Which makes it all the more impressive that you fitted that gorgeous lock to a house with two side doors taken clean off the hinges. No rate limiter on auth, zero security headers on served docs. "It's behind Cloudflare" is doing a lot of unpaid overtime in that sentence. Verify those two at the edge or they graduate from `needs-check` to `incident`.
+Let's be clear about who I'm talking to: someone who *knows better*. This isn't a 2am one-shot-prompt repo — you wrote a real offline test suite, wired CodeQL, made the token compare timing-safe. Which is exactly why the two open doors are so funny. You did the hard, invisible security work and then skipped the two-line stuff a junior would catch: no rate limiter on the auth endpoints, zero security headers on the served docs. "It's behind Cloudflare" is doing a *lot* of unpaid overtime in that sentence. Verify those two at the edge, or the first stranger with a `while(true)` turns your `needs-check` into a 3am `incident`.
 
 ---
 
@@ -48,29 +48,29 @@ Oh, *brilliant.* Timing-safe token compare, CodeQL in CI, 23 try/catch pairs, a 
 *Look at this report card. Five solid dimensions and two doors held open for strangers — you're the honor student who forgot to wear pants to graduation.*
 
 ```
- 8-Dimension Readiness — serenakeyitan/tdoc                    70 / 100
+ 8-Dimension Readiness — serenakeyitan/tdoc                    81 / 100
 
    Error Hdl       ██████████  100
    Tests & CI      ██████████  100
-   Secrets & Creds ██████████   96
-   Auth & Access   ██████████   98
-   Observability   ██████████   96
-   Input & Data    █████████░   90
-   Deploy Config   ████████░░   81
-   Performance     █████████░   92
+   Secrets & Creds █████████░   88
+   Auth & Access   █████████░   88
+   Observability   █████████░   88
+   Input & Data    █████░░░░░   48
+   Deploy Config   █████░░░░░   48
+   Performance     █████████░   88
                      └────┴────┘
                      0   50  100
 
  DIMENSION               │ SCORE │ BAR   │ STATUS                                       
  ────────────────────────┼───────┼───────┼──────────────────────────────────────────────
- Deploy Config           │ 81    │ ▓▓▓▓░ │ Shipped to prod with no headers, very brave  
- Input & Data Safety     │ 90    │ ▓▓▓▓░ │ The door's open, but you swept the floor fir…
- Performance             │ 92    │ ▓▓▓▓▓ │ Edge runtime carries you — no obvious N+1 / …
- Secrets & Credentials   │ 96    │ ▓▓▓▓▓ │ Clean today — a `git add .` from the news    
- Observability           │ 96    │ ▓▓▓▓▓ │ You'll hear it broke. Eventually. From a user
- Authentication & Access │ 98    │ ▓▓▓▓▓ │ Timing-safe now! The 4 routes you recall     
- Error Handling          │ 100   │ ▓▓▓▓▓ │ 23 try/catch pairs — genuinely, show-off     
- Tests & CI              │ 100   │ ▓▓▓▓▓ │ CodeQL and an offline suite. Teacher's pet   
+ Deploy Config           │ 48    │ ▓▓░░░ │ 48 — shipped to prod with no headers. Brave  
+ Input & Data Safety     │ 48    │ ▓▓░░░ │ 48 — so close, so exposed. Door held open    
+ Authentication & Access │ 88    │ ▓▓▓▓░ │ 88 — timing-safe, but the bouncer's asleep   
+ Observability           │ 88    │ ▓▓▓▓░ │ 88 — errors confess to an empty room         
+ Performance             │ 88    │ ▓▓▓▓░ │ 88 — edge runtime carries you. You're welcome
+ Secrets & Credentials   │ 88    │ ▓▓▓▓░ │ 88 — clean today, one `git add .` from fame  
+ Error Handling          │ 100   │ ▓▓▓▓▓ │ 100 — 23 try/catch pairs. Genuinely, show-off
+ Tests & CI              │ 100   │ ▓▓▓▓▓ │ 100 — CodeQL + offline suite. Teacher's pet  
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 
@@ -101,11 +101,11 @@ Oh, *brilliant.* Timing-safe token compare, CodeQL in CI, 23 try/catch pairs, a 
 ┏━━ 🔧 MUST-FIX BEFORE LAUNCH ━━━━━━━━━━━━━━━━━┓
 ```
 
-*Two things stand between you and an A. Here's the part where I stop joking and tell you exactly how to close them.*
+*Two doors stand between you and an 81. Here's where I stop joking and tell you exactly how to close them.*
 
 #### 🟠 Congrats — you built a free brute-force playground
 
-*It's not an auth endpoint, it's a charity: open 24/7, unlimited servings, welcoming every stranger who'd like to grind your GitHub Device Flow quota into dust. The attacker doesn't even need a brain — `while true` is longer than your defense code.*
+*That's not an auth endpoint, it's an open bar — free, unlimited, 24/7, and any stranger with one `while(true)` can drink your GitHub Device Flow quota dry before you wake up.*
 
 | | |
 |---|---|
@@ -127,7 +127,7 @@ await env.RL.put(key, String(n + 1), { expirationTtl: 60 });
 
 #### 🟠 You serve other people's HTML on your own origin and call it a day
 
-*You built a printing press and forgot the part where the ink doesn't set the building on fire. Any doc can be iframed into a clickjacking trap or MIME-sniffed into executing, on your origin. This one's not theoretical for your product shape.*
+*You built a printing press for other people's HTML and forgot the fireproofing — any doc can be iframed into a clickjacking trap or MIME-sniffed into executing, right on your origin.*
 
 | | |
 |---|---|
