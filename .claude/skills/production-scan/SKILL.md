@@ -282,7 +282,7 @@ re-scan read **only the JSON** — Markdown is a human-only leaf.
   "verdict": "Ready to launch | Almost there | Not yet | Do not launch",
   "verdict_reason": "<one line, e.g. '1 serious finding in auth'>",
   "verdict_quip": "<praise-then-stab one-liner GENERATED from THIS scan (never templated), in report_lang; banner-centered, ≤~50 display cells, no emoji; Step 8 假夸真损>",
-  "verdict_handle": "<SBTI-style black-humor CODENAME grown from THIS scan's worst blocker (never a generic label), in report_lang — localized not translated; instantly legible + one-glance-funny, e.g. tdoc's two-doors-open bug → 'The House With No Doors' (EN) / '门户洞开' (ZH). Replaces the plain verdict word on the card headline line; the plain `verdict` string still lives in JSON/logic. Step 8 rule.>",
+  "verdict_handle": "<SBTI-style black-humor CODENAME grown from THIS scan's worst blocker (never a generic label), in report_lang — localized not translated; instantly legible + one-glance-funny, e.g. tdoc's two-doors-open bug → 'Prompt-and-Pray Merchant' (EN) / '一把梭的 Prompt 侠' (ZH). Replaces the plain verdict word on the card headline line; the plain `verdict` string still lives in JSON/logic. Step 8 rule.>",
   "calibration": { "scale": "...", "data": "...", "stage": "...",
                    "type": "..." },                         // captured answers (Q1-Q4)
   "verticals": [
@@ -681,11 +681,12 @@ stranger's `while(true)` draining your GitHub quota at 3am while you sleep." "Yo
 bug from a breach — you're one bored teenager with `curl` away." Concrete, near-future,
 grown from the actual blocker.
 
-**Still praise-then-stab (假夸真损) as the spine.** Even at full RoastMe, lead with *sincere*
-praise where earned ("okay, I owe you an apology — you actually wrote tests, wired CodeQL,
-made the compare timing-safe; genuine effort") so the stab lands 10× harder ("…which makes
-it *hilarious* that you then left the front door wide open with a sticky note reading 'pls
-no hacking'"). If the repo earns no praise (pure slop), skip the fake-praise and go straight
+**Still praise-then-stab (假夸真损) as the spine, but weaponized.** Lead with *fake* praise
+that's really a trap — dangle the impressive-looking thing, then reveal it as the tell of
+slop ("the timing-safe compare is genuinely slick — which is exactly how I know an AI wrote
+it and you didn't read the rest, because right next to it the auth is wide open"). The praise
+isn't a gift, it's the setup for the humiliation. If the repo earns no praise (pure slop),
+skip it and go straight
 savage — but the cut still names a real bug. The praise is the setup; the named vulnerability
 is the punchline; the launch-day prediction is the mic drop.
 
@@ -707,12 +708,12 @@ SBTI-style black-humor **codename** grown from **THIS scan's single worst proble
 top blocker — and put it in the ghfind "ELITE" position on the SBTI card (it **replaces the
 plain verdict word** there; the plain `verdict` string still lives in the JSON and drives
 the logic). Rules:
-- **Instantly legible + one-glance-funny** — a reader gets the joke in a beat (e.g. tdoc's
-  two-doors-open bug → `🏠 The House With No Doors`).
+- **Instantly legible + one-glance-funny, and it can go at the person** — a reader gets the
+  joke in a beat (e.g. tdoc reads AI-generated-and-unread → `🤖 Prompt-and-Pray Merchant`).
 - **Grown from the top blocker, never a generic label** — no "NEEDS WORK", no "AT RISK";
   the codename must name *this* repo's worst flaw, so two different scans never share a handle.
 - **Localized, not translated** — English uses a native English joke; Chinese uses Chinese
-  黑话 (e.g. `门户洞开`), per `report_lang`. Same welded-to-the-bug rule as the quip.
+  黑话 (e.g. `一把梭的 Prompt 侠`), per `report_lang`. Same welded-to-the-bug rule as the quip.
 - Pair it with a fitting emoji on the headline line.
 
 **Keep the joke welded to the bug, not the culture.** Localize the *flavor* of the cut
@@ -726,12 +727,12 @@ is the *same* finding rendered in that language's native sarcasm. Note the perso
 but the cut always names the bug (no rate limiter / no security headers). Use these as the
 calibration target, not a script to copy:
 
-| Lang | Persona (how it cuts) | `verdict_quip` (假夸真损, fits the card) | Finding headline (no-rate-limiter blocker) |
+| Lang | Persona (how it cuts) | `verdict_quip` (max-brutal, attacks the person) | Finding headline (no-rate-limiter blocker) |
 |---|---|---|---|
-| **EN** | mid-spicy, "oh *brilliant*" → vivid metaphor | `"So close to launch. So generous to hackers."` | **Congrats — you built a free brute-force playground** |
-| **ZH** | 阴阳怪气 + 相声捧逗 | `"快能上线了 —— 攻击者已经迫不及待了。"` | **恭喜!你给全世界开了一个免费的爆破靶场** |
-| **JP** | 慇懃無礼,丁寧語の刃(越客气越扎) | `「ほぼ出荷可。攻撃者は大喜びです。」` | **無料・無制限・年中無休の auth、開店しております** |
-| **ES** | drama latino, cariño que duele | `"Casi listo. Los atacantes, encantados."` | **Felicidades: montaste una barra libre para atacantes** |
+| **EN** | r/RoastMe top-reply, incredulous | `"You're an LLM's copy-paste button with commit access."` | **Congrats — you prompted a free brute-force playground into existence** |
+| **ZH** | 阴阳怪气 + 网络烂梗,骂人 | `"你不是程序员,你是 AI 的复制粘贴键,还带 commit 权限。"` | **恭喜!你 prompt 了个免费爆破靶场出来** |
+| **JP** | 慇懃無礼で人格を刺す | `「あなたは commit 権限つきの、AI のコピペボタンです。」` | **AI に丸投げした無料・無制限の auth、開店中** |
+| **ES** | drama latino, ataque personal | `"No eres dev, eres el Ctrl-V de un LLM con acceso a commits."` | **Felicidades: le pediste a una IA una barra libre para atacantes** |
 
 And the *roast lead* (the 1–2 lines under each headline) in each persona — all describing
 the **same** fact, "`/api/auth/device/start` has no rate limiter":
@@ -782,10 +783,9 @@ copy-paste remediation (and filed issues — see below).
 So each must-fix block is **savage headline + roast → then a hard pivot to clean,
 professional remediation.** The whiplash is the point: it's funny *and* it's right.
 
-**The quip and every barb are GENERATED, never templated.** `"So close to launch. So
-generous to hackers."` is *this* scan's quip — it fits tdoc because tdoc is one step
-from launch and its blockers are an open attack surface. It is **not** a stock line to
-reuse. Every run regenerates the `verdict_quip` (and every section barb) from *that* repo's
+**The quip and every barb are GENERATED, never templated.** `"You're an LLM's copy-paste
+button with commit access."` is *this* scan's quip — it fits tdoc because the repo reads
+AI-generated-and-unread with an open attack surface. It is **not** a stock line to reuse. Every run regenerates the `verdict_quip` (and every section barb) from *that* repo's
 actual result: the praise comes from what that repo genuinely got right, the stab names
 that repo's worst real blocker. A "Do not launch" repo with a leaked key gets a different
 quip from an "Almost there" repo with a missing health check. If the quip would read the
