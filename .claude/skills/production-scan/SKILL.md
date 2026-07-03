@@ -586,7 +586,7 @@ re-scans don't clobber):
    | `mustfix` | copied verbatim from the JSON's top-level `mustfix[]` (one entry per finding, every severity; `tag`: fatal→`Critical`, serious→`High`, minor→`Medium`). **>100 findings:** keep the first 100 in severity order (Critical, then High, then Medium; ties by dimension schema order) and add a one-line truncation note to the markdown | ≤100 entries; tag exactly one of the three; **all 7 strings non-empty, ≤4000 each** |
    | `markdown` *(optional)* | the full markdown report | string ≤**200,000 chars** AND total payload ≤**256KB** — drop `markdown` first if either is exceeded |
    | `calibration` / `scanDepth` *(optional)* | `calibration` / `scan_depth` | scanDepth ∈ DEEP\|SHALLOW\|MINIMAL |
-   | `verdictHandle` / `quip` *(optional — always send them)* | `verdict_handle` / `verdict_quip` | **single-line plain text, non-empty when present: `verdictHandle` ≤120 chars (it's the card HEADLINE — a codename, not a paragraph), `quip` ≤500** — no control characters (incl. newlines) or invisible/bidi formatting codepoints (all validator-enforced). The hosted page renders them on the card — codename headline + roast one-liner; a report missing them falls back to neutral copy (the tdoc roast is reserved for the built-in sample ids), so omitting them ships a bland card, not this scan's voice |
+   | per-scan prose *(optional — always send all six)* | `report_lang`, `verdict`, `verdict_handle`, `verdict_quip` copied **verbatim, same snake_case names — the payload does NOT rename them** — from scan-report.json; `roast_tldr` = the card TL;DR and `hero_prose` = the hero paragraph, lifted from the md | **validator-enforced when present** — non-blank strings: `report_lang` ≤10, `verdict` ≤40, `verdict_handle` ≤120 (card HEADLINE — a codename, not a paragraph), `verdict_quip` ≤240, `roast_tldr` / `hero_prose` ≤1000; no control or bidi-override characters (`\n` IS allowed — paragraphs may wrap). The hosted page renders THIS scan's prose on the card (and a `report_lang` starting `zh` switches the page chrome to Chinese); a report missing these falls back to neutral copy — the tdoc roast is reserved for the built-in sample ids — so omitting them ships a bland card, not this scan's voice |
 
    ```bash
    curl -X POST <base>/api/reports -H "Content-Type: application/json" -d @.production-scan/api-payload.json
@@ -1238,11 +1238,12 @@ shareable without manual deployment.
 3. **Anything else** → NO hosted URL exists; the final line is the local-fallback line
    (honest URL rule below) — never print a link that 404s
 
-- **Same numbers, shared voice fields.** The hosted report reads the same stored data
+- **Same numbers, shared prose fields.** The hosted report reads the same stored data
   as the markdown: the 0–100 scores, dims (with their `barb` lines), the mustfix cards,
-  and the payload's `verdictHandle`/`quip` on the card headline and roast line. Numbers
-  are never re-derived; voice surfaces are limited to the fields the payload actually
-  ships (TL;DR roast and hero prose remain markdown-only by design).
+  and the payload's per-scan prose — `verdict_handle`/`verdict_quip` on the card headline
+  and roast line, `roast_tldr`/`hero_prose` in the card body, `report_lang` picking the
+  page chrome language. Numbers are never re-derived; prose is copied verbatim from the
+  scan's own artifacts — never re-roasted at render time.
 - **Accent = the deployed `/production-scan` visual.** Dark background `#040404`,
   warm-ivory body text, the **rainbow gradient used ONLY on the CTA button** (never on body
   text or headings), typography **Inter** (UI/prose) + **JetBrains Mono** (code / scores /
