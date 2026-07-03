@@ -112,8 +112,11 @@ answer to Scale), **AND** the project has a database / data layer that is import
 - a schema / migration source (`schema.prisma`, `migrations/*.sql`, Django `migrations/*.py`,
   Rails `db/schema.rb` / `db/migrate/*`, drizzle schema, knex migrations).
 
-If the tier is Hobby or Launch-ready, the module is **skipped entirely** — it does not run, does
-not emit advisory notes. If the tier is Scale but no DB/data layer is detected, it is N/A.
+*(SUPERSEDED — see the CHANGED note at the top; defer to `references/performance.md`.* The shipped
+module runs a **baseline check at every tier**; only the deeper load/pooling analysis is Scale-only.
+The original gate below is historical.)* ~~If the tier is Hobby or Launch-ready, the module is
+skipped entirely — it does not run, does not emit advisory notes.~~ If the tier is Scale but no
+DB/data layer is detected, the deeper Scale analysis is N/A.
 
 When ambiguous (a DB client is imported but query usage is unclear), and the tier is Scale, the
 module **applies** and findings are marked `needs-check` — bias toward auditing.
@@ -127,7 +130,7 @@ honest default) and mark that sub-finding `needs-check`.
 
 **N/A wording (verbatim), two cases:**
 - Below Scale tier:
-  `N/A — Performance & scale is only audited at Scale tier; judged at <tier> level, so it was not run.`
+  `N/A — Performance & scale (deep load/pooling analysis) is only audited at Scale tier; judged at <tier> level, so the deep pass was not run. (The baseline check runs at every tier — see references/performance.md.)`
 - Scale tier, no data layer:
   `N/A — No database or data layer detected (no query-executing client, no schema/migration files); performance & scale not applicable.`
 

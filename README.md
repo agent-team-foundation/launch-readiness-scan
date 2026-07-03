@@ -82,8 +82,8 @@ docs/
 ```
 
 Each finding maps to exactly **one** display dimension (no double-counting) — see the closed
-id-prefix → dimension table and the ownership matrix in
-[`SKILL.md`](.claude/skills/production-scan/SKILL.md) Step 2.4.
+id-prefix → dimension table in [`SKILL.md`](.claude/skills/production-scan/SKILL.md) Step 2.4
+and the cross-module ownership matrix in Step 4.
 
 ## Design & review
 
