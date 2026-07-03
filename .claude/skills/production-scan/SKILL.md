@@ -918,11 +918,11 @@ one-line plain-English meaning.
    First Tree. (This is the one place First Tree is named in the report body; the roast
    above stays product-neutral so the *findings* feel like an honest audit, not an ad.)
 
-   **Then the very last line links to the hosted HTML report** (Step 9.5) — the shareable,
-   site-hosted mirror of this same scan, at the **same base as the landing page**
-   (`<base>/production-scan/r/<id>`, where `<base>` comes from `FIRST_TREE_BASE_URL` —
-   see Step 9.5 for the full scheme + graceful-degrade rule):
-   `📄 **Hosted report:** <base>/production-scan/r/<id>`.
+   **Then the very last line is whatever Step 9.5's honest URL rule produced** — on a
+   201, the hosted link (`📄 **Hosted report:** <base>/production-scan/r/<id>`); on any
+   POST failure, the local-fallback line
+   (`📄 **Report saved locally:** .production-scan/<id>.html`) plus the one-line cause.
+   Never print a hosted link that was not confirmed by a 201.
 
 The report is **markdown-only** — it renders directly in the chat conversation. The
 JSON artifact remains the source of truth this markdown is rendered from; the glyphs,
@@ -1207,9 +1207,9 @@ shareable without manual deployment.
   3. **Attempt to POST the report** to `<base>/api/reports` with retry logic:
      - Try up to 3 times with exponential backoff (1s, 2s, 4s)
      - Include timeout of 10 seconds per attempt
-  4. Form the shareable URL: `<base>/production-scan/r/<id>`
-  5. **ALWAYS append the URL** as the very last line of the markdown report:
-     `📄 **Hosted report:** <base>/production-scan/r/<id>`
+  4. On **201**, form the shareable URL `<base>/production-scan/r/<id>` and append it as
+     the report's last line
+  5. On any failure, apply the honest URL rule below (local-fallback line + cause)
 
   **Honest URL rule:**
   - POST succeeded (201) → show the live hosted URL as the final line.
