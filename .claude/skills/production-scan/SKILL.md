@@ -195,18 +195,24 @@ answer, infer a conservative default from the code and say so. If a re-scan find
 
 ## Step 2 — Locate the repo, detect size, and determine scan depth
 
-### 2.0 — Anchor to the repo root (do this FIRST)
+### 2.0 — Anchor the scan root (do this FIRST)
 
-Every command in Step 2 runs **from the repo root**, or the file lists silently
-shrink to a subtree and every downstream number changes:
+**The scan root = the connected directory — exactly what the user pointed the
+scan at, never silently more.** Run every Step-2 command from there. If the
+connected directory sits inside a bigger git repo (monorepo subpackage),
+`git ls-files` being cwd-scoped is the intended behavior: you scan the subtree
+the user connected, not sibling packages — log it so nobody is surprised:
 
 ```bash
-cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+cd <connected directory>
+WORK="$(mktemp -d)"   # per-run workspace — never fixed /tmp names (concurrent
+                      # scans must not clobber each other's lists)
+TOP="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+[ -n "$TOP" ] && [ "$TOP" != "$PWD" ] && echo "Scanning subtree $PWD of repo $TOP"
 ```
 
-For non-git directories, the connected directory itself is the root.
-
-**Coarse safety valve (only abort in this step):** `du -sk .` > 10GB →
+**Coarse safety valve (only abort in this step):** `[ "$(du -sk . | cut -f1)" -gt 10485760 ]`
+(10 GiB in KiB, exact integer compare — no unit judgment) →
 "Repository too large for automated scanning". This deliberately counts `.git`
 and dependencies: module greps sweep the on-disk tree, so total bytes bound the
 real workload regardless of what git tracks.
@@ -223,31 +229,38 @@ Fixed vocabulary used by every command below:
 # EXT_RE — source-file extensions (one canonical regex, case-sensitive)
 EXT_RE='\.(js|jsx|ts|tsx|mjs|cjs|py|go|java|rb|rs|c|h|cc|cpp|hpp|cs|php|kt|kts|swift|scala|vue|svelte|astro|sql|sh|dart|m|mm|ex|exs|sol|tf|tfvars)$'
 # VENDOR_RE — vendored/generated dirs, excluded from every list
-VENDOR_RE='(^|/)(node_modules|vendor|dist|build|out|\.next|target|__pycache__|\.venv|venv|site-packages|Pods|coverage)/'
+VENDOR_RE='(^|/)(node_modules|vendor|dist|build|out|\.next|target|__pycache__|\.venv|venv|site-packages|Pods|coverage|\.terraform|\.tox|\.gradle)/'
 ```
 
-1. **FULL_LIST — every candidate file, sorted:**
+1. **FULL_LIST — every candidate file, sorted.** The git-vs-find branch is an
+   explicit `if` on git's own exit status — never inferred from output:
    ```bash
-   git ls-files | LC_ALL=C sort | grep -vE "$VENDOR_RE" > /tmp/scan_full_list.txt
+   if git ls-files > "$WORK/raw.txt" 2>/dev/null; then
+     : # git path succeeded (exit 0)
+   else
+     # not a git repo / dubious ownership / corruption — git's failure must
+     # NEVER read as "0 files"
+     find . \( -name .git -o -name node_modules -o -name vendor -o -name dist \
+       -o -name build -o -name out -o -name .next -o -name target -o -name __pycache__ \
+       -o -name .venv -o -name venv -o -name site-packages -o -name Pods \
+       -o -name coverage -o -name .terraform -o -name .tox -o -name .gradle \) -prune \
+       -o -type f -print | sed 's|^\./||' > "$WORK/raw.txt"
+   fi
+   LC_ALL=C sort "$WORK/raw.txt" | grep -vE "$VENDOR_RE" > "$WORK/full_list.txt"
    ```
    `git ls-files` lists tracked files (no `.git/`, no gitignored bulk); the
    `VENDOR_RE` filter also drops tracked-but-vendored trees (vibe-coded repos
-   commit `node_modules/` more often than you'd hope). **If the git command
-   exits non-zero or prints any error** (not a git repo, dubious ownership,
-   corruption) — never treat that as "0 files"; use the fallback:
-   ```bash
-   find . \( -name .git -o -name node_modules -o -name vendor -o -name dist \
-     -o -name build -o -name out -o -name .next -o -name target -o -name __pycache__ \
-     -o -name .venv -o -name venv -o -name site-packages -o -name Pods -o -name coverage \) -prune \
-     -o -type f -print | sed 's|^\./||' | LC_ALL=C sort > /tmp/scan_full_list.txt
-   ```
-   (Paths with embedded newlines fall outside this contract; git quotes them and
-   they are effectively skipped — acceptable, they don't occur in real projects.)
+   commit `node_modules/` more often than you'd hope).
+   Tracked-but-deleted files may appear in the list: they **stay in the counts**
+   (deterministic either way — this is the defined way) and are skipped at read
+   time with a warning line. Paths with embedded newlines fall outside this
+   contract; git quotes them and they are effectively skipped — acceptable,
+   they don't occur in real projects.
 
 2. **SOURCE_LIST and the count:**
    ```bash
-   grep -E "$EXT_RE" /tmp/scan_full_list.txt > /tmp/scan_source_list.txt
-   wc -l < /tmp/scan_source_list.txt   # ← THE count
+   grep -E "$EXT_RE" "$WORK/full_list.txt" > "$WORK/source_list.txt"
+   wc -l < "$WORK/source_list.txt"   # ← THE count
    ```
 
 3. **Hard abort:** count > 50,000 → "Too many files to scan efficiently"
@@ -272,10 +285,11 @@ VENDOR_RE='(^|/)(node_modules|vendor|dist|build|out|\.next|target|__pycache__|\.
 
 **MUST_SCAN — one command, no interpretation:**
 ```bash
-{ grep -iE '(^|/)(main|index|app|server)\.[^/.]+$|(^|/)(api|auth|routes?|controllers?|middleware|handlers?|config)/|(^|/)(settings|urls|wsgi|asgi)\.py$|(^|/)(routes|application)\.rb$' /tmp/scan_source_list.txt ; \
-  grep -iE '(^|/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|requirements[^/]*\.txt|pyproject\.toml|poetry\.lock|pipfile(\.lock)?|gemfile(\.lock)?|composer\.(json|lock)|go\.(mod|sum)|cargo\.(toml|lock)|dockerfile[^/]*|docker-compose[^/]*|procfile|fly\.toml|wrangler\.toml|vercel\.json|netlify\.toml|app\.ya?ml|[^/]*\.config\.[^/]+|\.env[^/]*)$|(^|/)\.github/workflows/[^/]+\.ya?ml$|(^|/)(k8s|kubernetes|helm|terraform|\.circleci)/' /tmp/scan_full_list.txt ; } \
+{ grep -iE '(^|/)(main|index|app|server|middleware|auth)\.[^/.]+$|(^|/)(settings|urls|wsgi|asgi)\.py$|(^|/)(routes|application)\.rb$' "$WORK/source_list.txt" ; \
+  grep -iE '(^|/)(api|auth|routes?|controllers?|middleware|handlers?|config)/' "$WORK/full_list.txt" ; \
+  grep -iE '(^|/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|requirements[^/]*\.txt|pyproject\.toml|poetry\.lock|pipfile(\.lock)?|gemfile(\.lock)?|composer\.(json|lock)|go\.(mod|sum)|cargo\.(toml|lock)|pom\.xml|build\.gradle(\.kts)?|settings\.gradle(\.kts)?|[^/]*\.csproj|package\.swift|mix\.exs|pubspec\.ya?ml|androidmanifest\.xml|info\.plist|dockerfile[^/]*|docker-compose[^/]*|procfile|jenkinsfile|\.gitlab-ci\.ya?ml|fly\.toml|wrangler\.toml|vercel\.json|netlify\.toml|render\.ya?ml|railway\.(json|toml)|app\.ya?ml|[^/]*\.config\.[^/]+|\.env[^/]*)$|(^|/)\.github/workflows/[^/]+\.ya?ml$|(^|/)(k8s|kubernetes|helm|terraform|manifests|\.circleci)/' "$WORK/full_list.txt" ; } \
   | grep -viE '\.(test|spec)\.[^/]+$|(^|/)(tests?|__tests__|spec|fixtures)/' \
-  | LC_ALL=C sort -u > /tmp/scan_must.txt
+  | LC_ALL=C sort -u > "$WORK/must.txt"
 ```
 - Matches are **path-segment based and case-insensitive** — `src/app/api/x.ts`,
   `Controllers/UserController.cs`, `django_app/settings.py` all land in MUST_SCAN.
@@ -286,15 +300,16 @@ VENDOR_RE='(^|/)(node_modules|vendor|dist|build|out|\.next|target|__pycache__|\.
 
 **SHALLOW SCAN = MUST_SCAN + deterministic 1-in-5 sample of the rest:**
 ```bash
-LC_ALL=C comm -23 /tmp/scan_source_list.txt /tmp/scan_must.txt \
-  | awk 'NR % 5 == 1' > /tmp/scan_sample.txt
+LC_ALL=C comm -23 "$WORK/source_list.txt" "$WORK/must.txt" \
+  | awk 'NR % 5 == 1' > "$WORK/sample.txt"
 ```
-Same repo state → byte-identical `scan_must.txt` + `scan_sample.txt`, every run.
+Same repo state → byte-identical `must.txt` + `sample.txt`, every run.
 (`NR % 5 == 1` selects ceil(N/5) — "≈20%", not exactly 20%.)
 - Report note: `Shallow scan — {X} of {Y} source files fully analyzed
-  (must-scan + deterministic sample)` where **X** = lines in
-  `scan_must.txt ∩ SOURCE_LIST` + lines in `scan_sample.txt`, **Y** = the 2.1
-  count. Record both in `scan-report.json` → `coverage`.
+  (must-scan + deterministic sample)` where
+  **X** = `comm -12 "$WORK/source_list.txt" "$WORK/must.txt" | wc -l` plus
+  `wc -l < "$WORK/sample.txt"`, **Y** = the 2.1 count.
+  Record both in `scan-report.json` → `coverage`.
 
 **MINIMAL SCAN = MUST_SCAN only** (no sample). Report warning:
 `Large repository — minimal scan performed. Manual review recommended.`
@@ -303,8 +318,10 @@ Same repo state → byte-identical `scan_must.txt` + `scan_sample.txt`, every ru
 (manifests/config/infra always get read — a Terraform/Docker-only repo has a
 near-empty SOURCE_LIST but its entire risk surface lives in MUST_SCAN).
 
-**Oversized files:** while analyzing, skip any single file > 10MB
-(`wc -c` on the file) with a warning line in the report; never abort for this.
+**Oversized files:** while analyzing, skip any single file whose
+`wc -c` exceeds **10485760 bytes** (10 MiB, exact integer compare) with a
+warning line in the report; never abort for this. Files that appear in a list
+but no longer exist on disk are skipped the same way (tracked-but-deleted).
 
 ## Step 2.4 — Detect applicable verticals
 
