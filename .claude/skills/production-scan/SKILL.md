@@ -37,8 +37,8 @@ restate or second-guess its rules here.
 
 1. **Language Popup** → Always show AskUserQuestion for language (Step 0)
 2. **Calibration Questions** → Always ask 4 questions via AskUserQuestion (Step 1)
-3. **Cache Check** → Check for cached result (Step 1.5)
-   - IF CACHED: Skip to step 5, use cached report
+3. **Cache Check** (Step 1.5 — runs mid-Step-2, after 2.1 builds the file list)
+   - IF CACHED: unwrap + render the cached report to the user, then continue from Step 9
    - IF NOT CACHED: Continue to step 4
 4. **Scan Repository** → Analyze all applicable verticals (Steps 2-4)
 5. **Generate Report** → Create/load markdown report (Steps 5-8)
@@ -120,44 +120,80 @@ report is written in the same savage voice (Step 8), in `report_lang` (Step 0).
 
 ## Step 1.5 — Check cache (save time on repeated scans)
 
-**After calibration, before scanning, check for cached results:**
+**Runs as the LAST part of Step 2 — after 2.0 (repo-root anchor), 2.1 (scan_depth +
+`$WORK/full_list.txt`), and 2.2 (which files get analyzed), but BEFORE the expensive
+Step 2.4 vertical detection / Step 4 vertical run.** (In the top flow list it's still
+called "1.5" for continuity, but it executes mid-Step-2 once the file list exists.)
+The whole point is to serve a cached report only when it would be byte-identical to a
+fresh scan, so the key fingerprints the **exact files the scan reads**, git or not.
 
-1. **Generate cache key:**
+1. **Generate the cache key — SINGLE definition (this one; the checklist mirrors it):**
+   ```bash
+   # Content fingerprint of every file the scan actually reads. The module greps
+   # sweep the on-disk tree (Step 2.2), so the fingerprint covers that SAME set:
+   # tracked + untracked files (git ls-files lists only tracked; the greps read
+   # untracked too), vendored dirs pruned. Any content change to any scanned file —
+   # committed, uncommitted, staged, pre-first-commit, non-git, untracked, or
+   # odd-named — changes the key and misses the stale pre-fix report. NUL-delimited
+   # end to end so a newline in a filename can't split a record (git without -z
+   # quotes such paths; the greps read them, so the key must see them too).
+   WT=$( {
+     if git rev-parse --git-dir >/dev/null 2>&1; then
+       git ls-files -z                              # tracked
+       git ls-files --others --exclude-standard -z  # + untracked (greps read these)
+     else
+       find . \( -name .git -o -name node_modules -o -name vendor -o -name dist \
+         -o -name build -o -name out -o -name .next -o -name target -o -name __pycache__ \
+         -o -name .venv -o -name venv -o -name site-packages -o -name Pods \
+         -o -name coverage -o -name .terraform -o -name .tox -o -name .gradle \) -prune \
+         -o -type f -print0
+     fi
+   } | LC_ALL=C sort -z -u | while IFS= read -r -d '' f; do
+         printf '%s\0' "$f"                          # path, NUL-framed
+         # git/find emit repo-relative paths; the "./" prefix makes leading-dash
+         # names safe for both `test -f` and `shasum` (no --/option-parsing trap)
+         if [ -f "./$f" ]; then shasum -a 256 "./$f" | cut -d' ' -f1; else echo ABSENT; fi
+       done | shasum -a 256 | cut -c1-32 )   # 128-bit fingerprint (collision-safe headroom)
+   CALIB=$(printf '%s' "<scale>|<data>|<stage>|<type>|<report_lang>" | shasum -a 256 | cut -c1-16)
+   cache_key="${owner}-${repo}-${WT}-${CALIB}-${scan_depth}"
    ```
-   cache_key = {owner}-{repo}-{commit_sha}-{calibration_hash}
-   ```
-   - Get current repo's latest commit SHA via `git rev-parse HEAD`
-   - Hash calibration answers: `md5(scale+data+stage+type)`
+   Notes:
+   - The fingerprint hashes **file contents** over the on-disk set the greps read
+     (tracked + untracked, vendored dirs already pruned by Step 2.1, `sort -u`
+     order-stable and dedupes the overlap), so it is correct for non-git dirs,
+     git-with-no-commits (staged content), untracked files, and odd-named files —
+     the holes a `git diff HEAD`-only key silently missed.
+   - The key includes **`report_lang`** (a zh user must not hit an en cache) and
+     **`scan_depth`** (a SHALLOW cache must not serve a DEEP request); both are known
+     by the time this runs (Step 0 + Step 2.1).
    - Cache path: `.production-scan/cache/{cache_key}.json`
 
 2. **Check if cache is valid:**
-   - File exists at cache path
-   - File age < 7 days (604800 seconds)
-   - JSON is parsable and has required fields
+   - File exists at cache path AND age < 7 days AND JSON parses with required fields.
 
 3. **If CACHE HIT:**
-   - Show message: `✓ Using cached scan from {date} (commit: {sha})`
-   - Load the cached `scan-report.json`
-   - Skip Steps 2-8 (detection through report generation)
-   - Jump directly to Step 9 (file issues)
-   - Continue with normal flow from there
+   - Show `✓ Using cached scan from {date}` and load the cached wrapper.
+   - **Unwrap it:** the cached file is `{ "scanned_at", "cache_key", "report": {…} }`
+     — the usable `scan-report.json` is the **`report`** field, not the whole file.
+   - Skip Steps 2.4–8 (detection through report generation).
+   - **You STILL render the report to the user** (print the markdown, Step 8 output)
+     and then continue the normal flow (Step 9 onward). A cache hit must never mean
+     the user sees issues filed but never sees the report.
 
 4. **If CACHE MISS:**
-   - Continue to Step 2 (normal scanning)
-   - After Step 8, save report to cache with metadata:
+   - Continue to Step 2.4 (normal scanning).
+   - After Step 8, save the wrapper to the cache path:
      ```json
      {
-       "scanned_at": "2026-07-03T12:00:00Z",
-       "commit_sha": "abc123...",
-       "calibration": { ... },
-       "report": { ... }
+       "scanned_at": "<ISO-8601>",
+       "cache_key": "<the key above>",
+       "report": { /* the full scan-report.json */ }
      }
      ```
 
 5. **Cache maintenance:**
-   - Create `.production-scan/cache/` directory if needed
-   - Auto-delete cache files older than 30 days
-   - Add cache directory to `.gitignore`
+   - Create `.production-scan/cache/` if needed; `.production-scan/` is already gitignored.
+   - Delete cache files older than 7 days (matches the validity window).
 
 **This makes a typical multi-thousand-file repo instant on second scan.**
 (Repos over the 50,000-source-file hard abort never get a first scan, so
@@ -1238,10 +1274,14 @@ shareable without manual deployment.
 - Never skip, never assume English
 
 ✅ **Cache Check (Step 1.5)**
-- Check for cached results after calibration
-- Cache key: `{owner}-{repo}-{commit}-{calibration_hash}-{scan_depth}`
-- Valid for 7 days, saves 30-60 seconds on repeated scans
-- Scan depth included in key to cache different depth results separately
+- Runs after Step 2.1 builds `$WORK/full_list.txt`, before Step 2.4 vertical detection
+- Cache key: `{owner}-{repo}-{content_fingerprint}-{calibration_hash}-{scan_depth}`
+  where content_fingerprint = shasum of (each scanned file's path + its content hash),
+  over Step 2.1's file list — git-agnostic, so non-git / no-commits / odd-named files
+  all invalidate correctly
+- calibration_hash = shasum(scale|data|stage|type|**report_lang**); scan_depth in the key
+- On hit: unwrap the `report` field, RENDER it to the user, then continue from Step 9
+- Valid for 7 days; any content change to any scanned file (even uncommitted) → no stale hit
 
 ✅ **GitHub Issues Filing (Step 9)**
 - Automatically file issues for fatal/serious findings
