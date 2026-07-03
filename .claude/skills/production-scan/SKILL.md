@@ -876,6 +876,15 @@ one-line plain-English meaning.
    screenshot**, the **score**, the **one-sentence roast**, and the **TL;DR roast**. If
    any of those four is missing, the card is incomplete.
 
+   **The card is sized for phone-share — do not widen it.** On the hosted report page the
+   card renders at **max-width 440px**, and the **Save as PNG** button exports *exactly the
+   card element* at 2× pixel ratio — an ~880-wide portrait PNG that fits phone-size social
+   feeds and stays crisp on retina screens. That's the intended share format, and it's why
+   the card is a tight narrow vertical stack. Two consequences: (1) keep it narrow —
+   wider/landscape layouts break the export format; (2) everything share-critical must
+   live **inside** the card container — content outside it (radar, breakdown, share
+   buttons, CTA) is not part of the exported PNG.
+
    **The radar (8 axes for the 8 dimensions) is NOT inside the card.** It lives OUTSIDE, heading the
    `📊 SCORE BREAKDOWN` detail section below the card (Section-order item 4). The card
    stays a clean vertical scorecard; the radar is the drill-down.
