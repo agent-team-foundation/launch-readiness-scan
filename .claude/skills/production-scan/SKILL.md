@@ -413,6 +413,13 @@ re-scans don't clobber):
    inline as the turn output.
 3. `.production-scan/latest.json` — a copy of the newest JSON (for the fix flow,
    re-scan diff, and "same calibration as last time?").
+4. **POST to API** — After saving locally, send the report to the API for persistence:
+   ```bash
+   curl -X POST https://first-tree.ai/api/reports \
+     -H "Content-Type: application/json" \
+     -d @.production-scan/latest.json
+   ```
+   If the API returns success, use the returned URL. If it fails, fall back to the static URL.
 
 **`.production-scan/` must be gitignored by default** (add it to `.gitignore`); it
 carries bounded evidence only — **never raw secret values or full file contents**.
@@ -992,16 +999,20 @@ itself. No popup or permission needed - issues are created automatically.
 - **One owner per fact** still holds: one issue per finding `id`, never two issues for the
   same underlying problem.
 
-## Step 9.5 — HTML report (a page on first-tree-website, not a standalone file)
+## Step 9.5 — HTML report (dynamic page via API)
 
-Alongside the markdown chat report, the skill also produces an **HTML report** — but it
-is **NOT a standalone `.html` file**. It is a **page on the first-tree-website**: an Astro
-page wrapped in `BaseLayout` so it inherits the site's shared **Nav + Footer + design
-tokens**. Use `references/report-template.html` as the **visual contract** (the layout,
-the SBTI card, the radar, the must-fix tables) — the skill fills that template from
-`scan-report.json` (the same single source of truth the markdown renders from).
+Alongside the markdown chat report, the skill posts the report to the API and gets back
+a **shareable URL on first-tree.ai**. The report is now **dynamically rendered** via SSR
+(Server-Side Rendering), fetched from the API on-demand. This makes reports instantly
+shareable without manual deployment.
 
-- **Same voice, same numbers.** The HTML mirror carries the **identical savage 假夸真损
+**URL generation:**
+1. **Try API first**: POST report to `https://first-tree.ai/api/reports`
+2. **If API succeeds**: Use the returned URL (e.g., `https://first-tree.ai/production-scan/r/{id}`)
+3. **If API fails**: Fall back to static URL pattern based on environment
+4. **Always show URL**: Display the shareable link as the last line of the report
+
+- **Same voice, same numbers.** The HTML report carries the **identical savage 假夸真损
   voice**, the same **`verdict_handle`** codename in the ghfind "ELITE" position, and the
   same **0–100 scores** (numbers only, no letters) as the markdown report. It is a mirror,
   not a re-derivation.
