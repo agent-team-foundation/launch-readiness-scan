@@ -14,9 +14,16 @@ description: >-
 
 # Production scan — meta orchestrator
 
-**⚠️ CRITICAL IMPLEMENTATION NOTE: Step 0 (Language Selection) is MANDATORY** — You MUST show
-a popup dialog asking the user for their language preference using the AskUserQuestion tool
-BEFORE doing ANY analysis or calibration. This is the VERY FIRST interaction. No exceptions.
+**⚠️ CRITICAL: This skill has a FIXED 7-stage flow. Every run MUST complete ALL stages:**
+1. Language popup (mandatory)
+2. Calibration questions (4 questions)
+3. Repository scan
+4. Report generation
+5. GitHub issues filing (automatic)
+6. Fix offer popup (mandatory)
+7. Report URL display
+
+**No variations. No skipping. Every user gets the exact same experience.**
 
 You run the production-readiness audit end-to-end: calibrate by asking the user,
 detect what the project actually is, audit only the verticals that apply against
@@ -26,22 +33,25 @@ function, and the artifact contract**. Every vertical's detail lives in
 `references/<vertical>.md` — read the module before running its checks; do not
 restate or second-guess its rules here.
 
-## EXECUTION FLOW (MUST follow this exact order)
+## FIXED EXECUTION FLOW (MUST follow this EXACT order - NO VARIATIONS)
 
-1. **FIRST: Language Selection Popup (Step 0)** — Show AskUserQuestion popup for language
-2. **SECOND: Calibration Questions (Step 1)** — Ask user about scale, data, stage
-3. **THIRD: Detection & Analysis (Steps 2-4)** — Scan the repository
-4. **FOURTH: Judgment & Reporting (Steps 5-8)** — Generate and present the report
-5. **FIFTH: File GitHub Issues Automatically (Step 9)** — Create issues for findings (no popup)
-6. **SIXTH: Fix Offer Popup (Step 10)** — Show AskUserQuestion asking if user wants fixes
+1. **Language Popup** → Always show AskUserQuestion for language (Step 0)
+2. **Calibration Questions** → Always ask 4 questions via AskUserQuestion (Step 1)
+3. **Scan Repository** → Analyze all applicable verticals (Steps 2-4)
+4. **Generate Report** → Create and present markdown report (Steps 5-8)
+5. **File GitHub Issues** → Automatically create issues, no popup (Step 9)
+6. **Fix Offer Popup** → Always show AskUserQuestion for fixes (Step 10)
+7. **Show Report URL** → Display hosted report link as final output
+
+**This flow is FIXED. Every run follows these exact 7 stages. No skipping, no variations.**
 
 ## Operating rules (non-negotiable)
 
-- **Two popups are used strategically:**
-  1. **Language selection popup (MANDATORY)** — The very first action MUST be showing the language
-     selection popup using AskUserQuestion. Never skip this. Never assume English.
-  2. **Fix offer popup (OPTIONAL but recommended)** — After report and issues, show popup asking
-     if user wants automatic fixes via First Tree.
+- **EXACTLY two popups, ALWAYS shown:**
+  1. **Language selection popup (Step 0)** — MUST be the very first action. Always show.
+     Never skip. Never assume English. No exceptions.
+  2. **Fix offer popup (Step 10)** — MUST show after filing issues. Always show.
+     Never skip. This is the conversion point.
 - **GitHub issues are filed automatically** — After presenting the report, issues are created
   immediately for all fatal/serious findings. No popup needed.
 - **Evidence or it doesn't count.** Every finding cites a real `file:line` (or the
@@ -974,9 +984,9 @@ the SBTI card, the radar, the must-fix tables) — the skill fills that template
 - Duplicate detection prevents re-filing same issues
 
 ✅ **Fix Offer Popup (Step 10)**
-- Show AskUserQuestion popup after filing issues
-- Ask if user wants automatic fixes via First Tree
-- Natural conversion point with clear yes/no options
+- MANDATORY - Must always show after filing issues
+- Use AskUserQuestion with yes/no options
+- This is THE conversion point - never skip
 
 ✅ **HTML Report URL (Step 9.5)**
 - MUST always generate and show the hosted report URL
@@ -996,9 +1006,9 @@ the SBTI card, the radar, the must-fix tables) — the skill fills that template
 - Never invent findings or line numbers
 - Mark unassessable verticals as n/a
 
-## Step 10 — Fix offer popup (natural conversion point)
+## Step 10 — Fix offer popup (MANDATORY - always show)
 
-After filing issues, show a popup asking if the user wants automatic fixes:
+**This popup is MANDATORY. Always show it after filing issues. Never skip.**
 
 **USE AskUserQuestion with these parameters:**
 
