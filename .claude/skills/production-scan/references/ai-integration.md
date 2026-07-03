@@ -36,9 +36,10 @@ fatal. Two runs of the same repo must agree.
   side (F). When model output reaches a SQL/shell/eval sink, note it in prose and cross-reference the
   `input-data-safety` finding `id`; do not emit a duplicate row.
 - **Rate limiting on the AI endpoint** (per-IP / per-account request throttle on the route) is owned
-  by `input-data-safety` (E). This module's C is about **provider spend / token caps** (the money
+  by **`rate-limiting` (R3)**. This module's C is about **provider spend / token caps** (the money
   event), which is distinct and AI-specific — emit C here; if the same route also lacks a request
-  limiter, that is `input-data-safety` E's row, cross-referenced.
+  limiter, that is `rate-limiting` R3's row, cross-referenced (`rate-limiting-r3-<anchor>`).
+  Different control, different fix; the two cross-reference, never duplicate.
 
 **Schema is closed (SKILL.md Step 7).** A `findings[]` object has exactly
 `id / severity / confidence / evidence / rule / fix` — nothing else. Pattern tags (`provable` /

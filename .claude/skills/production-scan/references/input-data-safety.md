@@ -1,7 +1,8 @@
 # Input & data safety
 
 Covers: SQL injection, NoSQL injection, XSS (reflected + stored), command/code injection, path
-traversal, SSRF, missing input validation, no rate limiting, PII in plaintext logs.
+traversal, SSRF, missing input validation, PII in plaintext logs. (Rate limiting is owned by
+the `rate-limiting` module — see §E.)
 
 Evidence shape (pinned in SKILL.md, reused verbatim): `"<path>:<line> — <one-line description>"`
 plus a `confidence: confirmed | needs-check` flag. Cite **source + sink + sanitizer-absence**, not
@@ -168,28 +169,14 @@ finding; D1 may note the over-posting in prose but does not emit a separate row.
 D applies to **mutation endpoints** + these consequence classes only. Capped at minor at
 Launch-ready. `needs-check` (validation may live in dynamic middleware/helper).
 
-### E. No rate limiting — `needs-check` (absence check; never a silent hard-cap)
+### E. No rate limiting — RETIRED, owned by `rate-limiting`
 
-| # | Pattern | Tag | Fire when | Note |
-| --- | --- | --- | --- | --- |
-| E1 | Auth/login/signup/password-reset, no limiter in repo or edge config | `needs-check` | auth handler in-repo AND no limiter import AND no edge-config file → **high-confidence headline serious** | self-rolled login + no limiter is close to confirmable |
-| E2 | OTP/SMS/payment-send, no limiter | `needs-check` | send reachable with no per-IP + per-account + global cap | abuse = SMS/OTP-pumping **toll fraud** (money event); fix names all three caps |
-| E3 | General read, no visible limiter | `needs-check` | only when public, expensive, or abuse-prone | a cheap authenticated read protected upstream is NOT a finding |
-
-E-neg: a limiter being *present* doesn't prove it covers the route — check middleware order (work
-before limiter), route exclusions, spoofable keys (`X-Forwarded-For` w/o trusted proxy), per-process
-in-memory stores. Present-but-unconfirmable → still `needs-check`. Negative signal: limiter on the
-route, OR a platform limiter in deploy config (Vercel/Cloudflare). `needs-check` (limiter may be at
-the edge, outside the repo).
-
-**Evidence form for E (absence-of-limiter has no offending line).** E findings assert a *missing*
-control, so the anchor is the **handler being protected**, not an absent limiter line: cite the
-auth/OTP/payment handler's `file:line` as the anchor, and put the absence + searched scope in the
-description, e.g. `auth.js:15 — POST /login has no rate limiter wired (searched: repo middleware +
-deploy edge config)`. When the route exists but the limiter is *purely* off-repo (only an edge
-limiter could exist and no repo signal at all), use the out-of-repo sentinel:
-`repo:0 — out-of-repo verification required: rate limit on auth/OTP/payment routes (Vercel/Cloudflare edge)`.
-One anchor per route so re-runs are deterministic.
+**This module emits NO rate-limit findings.** The former E1–E3 checks (auth/OTP/general-read
+without a limiter) moved wholesale to the `rate-limiting` module (R1–R10), which is the
+**canonical and only owner** of the "no / bypassable rate limit" fact (see its Ownership
+section). If an input-safety check surfaces a rate-limit smell in passing, mention it in
+prose and cross-reference the `rate-limiting-<check>-<anchor>` finding id — never emit a
+`findings[]` row for it here. Exactly one module emits the rate-limit verdict per endpoint.
 
 ### F. PII in plaintext logs — SPLIT F1 / F2 (do NOT run Luhn/SSN regex over source code)
 
@@ -222,12 +209,10 @@ pseudonymization or an explicit logging policy before exonerating.
 | F1 PII (named field / raw req body) to a log sink (`provable`) | minor | serious | serious |
 | F2 Log of an unresolved object — verify PII (`needs-check`) | minor | minor | serious |
 | D1–D3 missing validation: non-privilege mass-assign / type-unsafe / authoritative price-amount (`needs-check`) — privilege fields (role/is_admin/tenant) → auth F5 | minor | minor | serious |
-| E1 no rate limiting on auth/login/reset, none in repo or edge (`needs-check`) | N-A | serious | serious |
-| E2 no rate limiting on OTP/SMS/payment-send — toll-fraud (`needs-check`) | N-A | serious | serious |
-| E3 no rate limiting on a general read endpoint (`needs-check`) | N-A | minor | serious |
+| *(rate limiting: no rows here — owned end-to-end by the `rate-limiting` module, R1–R10)* | | | |
 
 Notes:
-- Only `provable` rows may reach **fatal**. `needs-check` rows (D, E, F2) are **capped at serious**,
+- Only `provable` rows may reach **fatal**. `needs-check` rows (D, F2) are **capped at serious**,
   reported as "likely / couldn't verify — check X", never a silent hard-cap.
 - **Hobby:** RCE (command injection C1–C4, code-eval C5) stays **serious** — repo-readable RCE is
   exploitable by anyone reading a public repo regardless of user count and can pivot beyond the demo
@@ -311,7 +296,6 @@ canonical one-liner below for the finding type — same type ⇒ byte-identical 
 | G1 | `Never open a request-derived path without normalize-and-contain to a base directory` |
 | H1 | `Never make outbound requests to a user-controlled host without an allowlist + private-range block` |
 | D | `Never write request fields wholesale — allowlist write fields and derive price/amount server-side (role/privilege fields are auth F5's, not this rule)` |
-| E | `Never expose auth/OTP/payment endpoints without a rate limiter (per-IP + per-account + global)` |
 | F1 | `Never log raw request bodies, user objects, or named sensitive fields — log opaque ids only` |
 | F2 | `Verify a logged object carries no PII before shipping; redact or log an id instead` |
 
@@ -326,8 +310,6 @@ Examples:
 - `img.js:10→11 — req.query.target reaches fetch() with no host allowlist (SSRF)` · confirmed
 - `auth.js:16 — raw req.body (email + password) written to console.log; prod execution / plaintext retention unverified` · confirmed
 - `svc.js:30 — logger.info(user): object PII content unresolved` · needs-check
-- `auth.js:15 — POST /login has no rate limiter wired (searched: repo middleware + deploy edge config)` · needs-check
-- `repo:0 — out-of-repo verification required: rate limit on OTP/payment send routes (edge limiter)` · needs-check
 
 **Fix (one line, at the user's communication level from Q5):**
 
@@ -342,7 +324,6 @@ Examples:
 | XSS (B) | "This drops user text directly into the page, so someone could inject a script in your visitors' browsers. Encode it for where it's used." | "Context-appropriate encoding/removal: DOMPurify for HTML-body; scheme allowlist for `href`/`src`; leave framework autoescaping on; drop `\|safe`/`mark_safe`/`{@html}`. DOMPurify is NOT universal — wrong for URL/JS/CSS/attribute contexts." |
 | PII in logs (F1/F2) | "Your logs may record people's emails/passwords in plain text — anyone who can see the logs sees those. Stop logging the raw request; log an ID instead." | "Redact the exact sink (a logger config can miss `console.log`/child loggers); never log `req.body`/`user` wholesale; F2: confirm the object isn't PII." |
 | Missing validation (D) | "This endpoint trusts whatever is sent for fields that matter (like price or amount). Add a check so only allowed values get through." | "Allowlist write fields (no `{...req.body}` mass-assign); derive price/amount server-side; add a zod/pydantic schema, reject on parse failure. (Privilege fields like role/is_admin are covered by the auth module.)" |
-| No rate limiting (E) | "Anyone can hit this login/OTP/payment endpoint as fast as they want — brute-force or run up your SMS bill. Add limits per user and per IP." | "Mount express-rate-limit/slowapi on auth+OTP+payment routes (or an edge limiter); OTP/SMS needs per-IP **and** per-account **and** global send caps; verify the limiter actually covers the route (order, key, store)." |
 
 The emit gate is structural (source→sink→no-sanitizer), not a numeric float — so two runs of the
 same repo yield the same verdict. Inline suppression directives near a sink are reported as an extra
