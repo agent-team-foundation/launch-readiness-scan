@@ -338,18 +338,32 @@ but no longer exist on disk are skipped the same way (tracked-but-deleted).
 **IMPORTANT: Display consolidation for the report**
 The skill checks 11 verticals internally but consolidates them into **8 dimensions for display** to match the HTML template:
 
-**Internal verticals → Display dimensions mapping:**
-- `secrets` → **Secrets & Credentials**
-- `auth` + parts of `rate-limiting` → **Authentication & Access**
-- `input-data-safety` → **Input & Data Safety**
-- `error-handling` → **Error Handling**
-- `tests` → **Tests & CI**
-- `observability` → **Observability**
-- `deploy-config` → **Deploy Config**
-- `performance` → **Performance**
-- `rate-limiting` → findings go to **Authentication & Access** or **Input & Data Safety**
-- `ai-integration` → findings go to relevant dimension based on type (secrets, input safety, etc.)
-- `mobile` → findings go to relevant dimension or marked N/A for web apps
+**Internal verticals → Display dimensions mapping (CLOSED TABLE — every finding id
+maps to exactly ONE dimension; no "or", no "relevant dimension", no judgment):**
+
+| Finding id prefix | Display dimension |
+| --- | --- |
+| `secrets-*` | Secrets & Credentials |
+| `auth-*` | Authentication & Access |
+| `input-data-safety-*` | Input & Data Safety |
+| `error-handling-*` | Error Handling |
+| `tests-*` | Tests & CI |
+| `observability-*` | Observability |
+| `deploy-config-*` | Deploy Config |
+| `performance-*` | Performance |
+| `rate-limiting-r1-`, `rate-limiting-r2-`, `rate-limiting-r3-`, `rate-limiting-r4-`, `rate-limiting-r5-`, `rate-limiting-r6-`, `rate-limiting-r7-`, `rate-limiting-r8-`, `rate-limiting-r9-`, `rate-limiting-r10-` | Authentication & Access |
+| `ai-integration-b1-`, `ai-integration-b2-` (model call from client) | Secrets & Credentials |
+| `ai-integration-c1-`, `ai-integration-c2-`, `ai-integration-c3-` (spend/usage caps) | Authentication & Access |
+| `ai-integration-d1-`, `ai-integration-d2-`, `ai-integration-d3-`, `ai-integration-e1-`, `ai-integration-e2-`, `ai-integration-e3-`, `ai-integration-f1-`, `ai-integration-f2-`, `ai-integration-f3-` (prompt injection, unsafe render, tool guard) | Input & Data Safety |
+| `mobile-m1a-`, `mobile-m1b-`, `mobile-m1c-`, `mobile-m1d-`, `mobile-m2-`, `mobile-m7-` (token storage, missing proxy, unanalyzable) | Secrets & Credentials |
+| `mobile-m4a-`, `mobile-m4b-`, `mobile-m4c-` (deep links) | Input & Data Safety |
+| `mobile-m5-` (cert pinning) | Deploy Config |
+| `mobile-m6a-`, `mobile-m6b-`, `mobile-m6c-` (client-trusted identity/gates) | Authentication & Access |
+
+A finding's dimension is decided by its **id prefix via this table** at consolidation
+time — the same finding can never land in different dimensions on different runs.
+(`ai-integration-a*` raw-key and `mobile-m3` bundled-key rows are emitted via the
+`secrets` module per its ownership rules, so they arrive as `secrets-*` ids already.)
 
 The eleven verticals (read `references/<key>.md` for each that applies):
 
@@ -363,9 +377,9 @@ The eleven verticals (read `references/<key>.md` for each that applies):
 | `observability` | A server-capable deployable exists (can reach `serious` only at Scale; advisory at Launch-ready — still gates at `minor` → at most Almost there; N/A at Hobby). | Observability |
 | `deploy-config` | Any deploy or run surface exists. | Deploy Config |
 | `performance` | **All tiers** — baseline check (N+1 / unbounded queries / missing pagination / no caching on hot reads) whenever assessable code exists; deeper load/pooling checks are Scale-only. | Performance |
-| `rate-limiting` | All tiers where a public/auth/expensive endpoint exists — per-IP + per-account + global caps; unthrottled auth is the #1 vibe-coded critical. | (merged into Auth or Input/Data) |
-| `ai-integration` | Applies when an AI/LLM provider SDK is imported and used — key exposure, usage caps, prompt injection, unsafe output. | (distributed to relevant dimensions) |
-| `mobile` | Applies when a React Native / Expo / native mobile surface is detected — secure token storage, bundled-secret extraction, deep-link validation. N/A for pure web. | (distributed to relevant dimensions or N/A) |
+| `rate-limiting` | All tiers where a public/auth/expensive endpoint exists — per-IP + per-account + global caps; unthrottled auth is the #1 vibe-coded critical. | Authentication & Access (all R checks) |
+| `ai-integration` | Applies when an AI/LLM provider SDK is imported and used — key exposure, usage caps, prompt injection, unsafe output. | per id prefix: B→Secrets, C→Auth, D/E/F→Input (closed table above) |
+| `mobile` | Applies when a React Native / Expo / native mobile surface is detected — secure token storage, bundled-secret extraction, deep-link validation. N/A for pure web. | per id prefix: M1/M2/M7→Secrets, M4→Input, M5→Deploy, M6→Auth (closed table above) |
 
 ## Step 3 — Select the tier (defer to `references/tiers.md`)
 
@@ -417,9 +431,9 @@ counts and the verdict never double-count one fact.
 | Error tracking / Sentry / health / readiness endpoint | `observability` | observability table |
 | Error-handling depth (unhandled async, swallow-and-continue, error boundary) | `error-handling` | error-handling table |
 | Rate limiting / throttle — an endpoint (auth, OTP, LLM/AI proxy, signup, expensive read) with no / bypassable per-IP+per-account+global cap; the "endpoint has no throttle" verdict | `rate-limiting` | rate-limiting table |
-| Missing AI usage / spend cap, prompt injection, unsafe rendering/execution of model output | `ai-integration` | ai-integration table |
+| Missing AI usage / spend cap, prompt injection, unsafe **rendering** of model output (HTML/DOM; model output reaching eval/shell/SQL sinks → `input-data-safety`) | `ai-integration` | ai-integration table |
 | AI-provider key exposure | jointly-scoped: **`secrets` owns the raw leaked key value** (credential material, its table); **`ai-integration` owns the missing-usage-cap + prompt-injection + unsafe-output** that flow from it | see each table |
-| Mobile secure-token storage, bundled-secret extraction (from the IPA/APK), deep-link validation | `mobile` | mobile table |
+| Mobile secure-token storage, no-backend-proxy architecture, deep-link validation (a bundled secret's raw **value** → `secrets` via M3; mobile AI no-proxy → M2 here, not ai-integration B1) | `mobile` | mobile table |
 
 Rule of thumb: a non-owner module may *mention* the fact in prose for context, but must not
 add a row to `findings[]` for it. When in doubt, the owner emits; the other defers.

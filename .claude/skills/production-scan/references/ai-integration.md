@@ -35,10 +35,15 @@ fatal. Two runs of the same repo must agree.
   instructions, D) and the **render** side (model output → HTML/DOM, E) and the **tool-calling guard**
   side (F). When model output reaches a SQL/shell/eval sink, note it in prose and cross-reference the
   `input-data-safety` finding `id`; do not emit a duplicate row.
+- **Mobile surfaces:** when the direct-from-client model call happens in a **mobile app**
+  (React Native / Expo / native), the emitted row is `mobile` **M2**'s (no-backend-proxy on the
+  mobile surface, which enumerates AI hosts) — B1 emits only for **web** clients. Cross-reference
+  the `mobile-m2-<anchor>` id; never emit both for one call site.
 - **Rate limiting on the AI endpoint** (per-IP / per-account request throttle on the route) is owned
-  by `input-data-safety` (E). This module's C is about **provider spend / token caps** (the money
+  by **`rate-limiting` (R3)**. This module's C is about **provider spend / token caps** (the money
   event), which is distinct and AI-specific — emit C here; if the same route also lacks a request
-  limiter, that is `input-data-safety` E's row, cross-referenced.
+  limiter, that is `rate-limiting` R3's row, cross-referenced (`rate-limiting-r3-<anchor>`).
+  Different control, different fix; the two cross-reference, never duplicate.
 
 **Schema is closed (SKILL.md Step 7).** A `findings[]` object has exactly
 `id / severity / confidence / evidence / rule / fix` — nothing else. Pattern tags (`provable` /
@@ -96,7 +101,7 @@ is inlined into the browser/mobile bundle at build): `NEXT_PUBLIC_`, `VITE_`, `R
 | # | Pattern | Tag | Search method |
 | --- | --- | --- | --- |
 | A1 | An AI provider key behind a **client-public prefix** (`NEXT_PUBLIC_OPENAI_API_KEY`, `VITE_ANTHROPIC_API_KEY`, `EXPO_PUBLIC_*_API_KEY`, …) | `provable` | Grep the client-public prefixes crossed with `OPENAI`/`ANTHROPIC`/`GEMINI`/`GROQ`/`MISTRAL`/`COHERE`/`TOGETHER`/`REPLICATE`/`AI_KEY`/`AI_API_KEY`. The value is inlined into the shipped bundle → world-readable. **Raw-key-exposure row is owned by `secrets` (fatal at every tier there); emit NO row here — cross-reference the `secrets` finding `id`, then let this fact drive B (no proxy) and C (no cap) below.** |
-| A2 | Provider SDK **constructed in client-shipped code** with a key — e.g. `new OpenAI({ apiKey, dangerouslyAllowBrowser: true })`, an SDK import inside a `"use client"` component / React Native screen / plain browser `<script>` | `provable` | Find provider-SDK constructors in files that ship to the client (client components, RN/Expo screens, browser entry). `dangerouslyAllowBrowser: true` is a slam-dunk marker the SDK itself flags. The **key material** is `secrets`' row; **this module owns the resulting "no server proxy" verdict (B1)**. |
+| A2 | Provider SDK **constructed in client-shipped code** with a key — e.g. `new OpenAI({ apiKey, dangerouslyAllowBrowser: true })`, an SDK import inside a `"use client"` component / React Native screen / plain browser `<script>` | `provable` | Find provider-SDK constructors in files that ship to the client (client components, browser entry; a **mobile** SDK construction routes the no-proxy verdict to `mobile` M2, not B1). `dangerouslyAllowBrowser: true` is a slam-dunk marker the SDK itself flags. The **key material** is `secrets`' row; **this module owns the resulting "no server proxy" verdict (B1)**. |
 
 ### B. No server-side proxy for model calls (this module OWNS this)
 
@@ -106,7 +111,7 @@ component / backend service — NOT a `"use client"` component, RN screen, or br
 
 | # | Pattern | Tag | Search method |
 | --- | --- | --- | --- |
-| B1 | A model call (SDK method or provider REST `fetch`) executed **directly from client-shipped code** — no backend proxy between the browser/app and the provider | `provable` | Locate model call sites (`.chat.completions.create`, `.messages.create`, `.generateContent`, `generateText`/`streamText`, provider REST `fetch`). If the call site is in client-shipped code (client component, RN/Expo, browser script) → fire. Even with a "restricted" key, the client can be driven to spend arbitrarily. **This is the AI-integration verdict** (distinct from A's key row). |
+| B1 | A model call (SDK method or provider REST `fetch`) executed **directly from client-shipped code** — no backend proxy between the browser/app and the provider | `provable` | Locate model call sites (`.chat.completions.create`, `.messages.create`, `.generateContent`, `generateText`/`streamText`, provider REST `fetch`). If the call site is in **web** client-shipped code (client component, browser script) → fire. A **mobile** (RN/Expo/native) call site is `mobile` M2's row — cross-reference, do NOT fire B1. Even with a "restricted" key, the client can be driven to spend arbitrarily. **This is the AI-integration verdict** (distinct from A's key row). |
 | B2 | Model call site whose server/client placement can't be statically resolved (framework convention, shared module imported by both, dynamic import) | `needs-check` | "Couldn't confirm `<file>` runs server-side — verify the model call and key never reach the client bundle." |
 
 ### C. Missing usage / spend caps — the "burned account" (this module OWNS this; distinct from request rate-limiting)

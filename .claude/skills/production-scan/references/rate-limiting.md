@@ -24,6 +24,13 @@ limit" fact).**
   this module** — it may mention rate limiting in prose but **must NOT emit a `findings[]` row**; it
   cross-references this module's finding `id` (`rate-limiting-<check>-<anchor>`). Exactly one module
   emits the rate-limit verdict per endpoint.
+- **One row per endpoint (precedence — never two R rows for the same endpoint).** If a limiter is
+  PRESENT but defective, emit only the most severe applicable defect row, in this order:
+  **R5 > R8 > R6 > R7**. If NO limiter covers the endpoint, emit exactly one absence row by endpoint
+  class: **R2 > R1 > R3 > R4** (an OTP/verification send is R2, not R1+R2 — the money-send class
+  wins). When a repo-visible edge rule exists but the in-app per-account cap is missing, emit **R9
+  instead of** an absence row. **R10 fires only when no other R row fired for that endpoint** — it is
+  the fallback, never an addition. Different endpoints each get their own row as normal.
 - **Boundary with `auth`:** `auth` owns *whether an endpoint is authenticated at all* (B1 unguarded
   handler). This module owns *whether a reachable endpoint can be hammered* — the two stack: an
   endpoint can be correctly authenticated (auth passes) and still be brute-forceable/cost-bombable
@@ -107,7 +114,7 @@ throttle) before the expensive work runs**, on the specific route. Walk it:
 | --- | --- | --- | --- |
 | R1 | **Auth/account endpoint** (login, signup, password-reset, OTP request/verify, magic-link, **device-flow start/poll**, token refresh, 2FA) reachable, **no limiter dominating it** in repo OR repo-committed edge config | `needs-check` *(high-confidence headline serious — self-rolled auth + no limiter is near-confirmable)* | Enumerate auth-class handlers (path/handler-name match on `login\|signin\|sign-in\|register\|signup\|sign-up\|reset\|forgot\|otp\|verify\|magic\|device\b\|device.?code\|refresh\|2fa\|mfa`, + framework entrypoints below). For each, search handler body, its router, and global middleware for a limiter (R-neg list); search the repo for an edge rule file. None → fire, anchored to the handler. |
 | R2 | **Money-adjacent send** (SMS/voice/email/push send, "resend code") reachable, no **per-IP AND per-account AND global** cap | `needs-check` *(headline serious — this is a money event)* | Match send sinks (`twilio`, `messages.create`, `sendgrid`, `ses.send`, `nodemailer`, `resend.emails.send`, `sms`, `sendVerification`) on a reachable route. Fire unless all three cap dimensions are present; the fix must name all three (per-IP defeats one attacker, per-account defeats targeted victim-billing, global caps the blast radius / your bill). |
-| R3 | **LLM / expensive-compute** endpoint (OpenAI/Anthropic/etc. call, image/video gen, embeddings, transcription, upload→convert, heavy aggregation/export) reachable, no per-user quota + no limiter | `needs-check` *(headline serious — budget-drain / DoS)* | Match provider SDK calls (`openai`, `anthropic`, `@ai-sdk`, `bedrock`, `replicate`, `fal`, `cohere`) or heavy-compute sinks on a reachable route; confirm no limiter and no per-user usage quota/hard cap. One `while(true)` drains the monthly budget. |
+| R3 | **LLM / expensive-compute** endpoint (OpenAI/Anthropic/etc. call, image/video gen, embeddings, transcription, upload→convert, heavy aggregation/export) reachable, **no request limiter** | `needs-check` *(headline serious — budget-drain / DoS)* | Match provider SDK calls (`openai`, `anthropic`, `@ai-sdk`, `bedrock`, `replicate`, `fal`, `cohere`) or heavy-compute sinks on a reachable route; confirm no limiter. One `while(true)` drains the monthly budget. (Missing per-user/global **spend accounting** is `ai-integration` C1/C2's fact — cross-reference, don't re-emit.) |
 | R4 | **Public unauthenticated write** (POST/PUT/PATCH/DELETE not auth-guarded, not allowlisted) reachable, no limiter | `needs-check` | From auth's endpoint extraction: a mutating handler with no guard (auth B1/B2) AND no limiter → spam/DoS surface. If auth already fires B1 (no guard at all), this adds the *volume* angle; cite auth's `id`. |
 | R5 | **Limiter present but the counter is client-supplied** (count/attempt/quota read from `req.body`/`req.query`/a header/`localStorage`/a client cookie, or the limit decision made in client JS) — never trust the client | `provable` | Grep for a limit decision keyed on request-body/query/header/cookie fields (`req.body.count`, `req.headers['x-attempt']`, `attemptsRemaining` from the client) or a rate-gate that lives only in frontend code (`if (attempts > 5)` in a `.tsx`/client file with no server mirror). A bypassable limiter is **worse than none** — it reads as protected. This is a fully static, confirmable defeat → may be fatal. |
 | R6 | **Limiter keyed on a spoofable identifier** — `X-Forwarded-For` / `X-Real-IP` used as the key with no trusted-proxy config, so the attacker sets a fresh key per request | `provable` *(when the key is read raw from the untrusted header on a route with no trusted-proxy allowlist)* | Grep the limiter key expression for `x-forwarded-for` / `x-real-ip` / `req.ip` where the framework's `trust proxy` / trusted-proxy list is not set. Rotating the header rotates the bucket → the limiter is a no-op. Confirmable from the code → provable; if trusted-proxy config might live at the edge, `needs-check`. |
@@ -146,7 +153,7 @@ Cells = `fatal | serious | minor | N-A`. Only `confirmed` (`provable`) rows can 
 | --- | --- | --- | --- | --- |
 | R1 Auth/account endpoint, no limiter (login/signup/reset/OTP/**device-flow**/2FA) | minor | **serious** | **serious** | needs-check |
 | R2 Money-adjacent send (SMS/email/push), no per-IP+per-account+global cap (toll-fraud) | minor | **serious** | **serious** | needs-check |
-| R3 LLM / expensive-compute endpoint, no per-user quota + no limiter (budget-drain / DoS) | minor | **serious** | **serious** | needs-check |
+| R3 LLM / expensive-compute endpoint, no request limiter (budget-drain / DoS; spend caps → ai-integration C) | minor | **serious** | **serious** | needs-check |
 | R4 Public unauthenticated write, no limiter (spam / DoS) | N-A | minor | serious | needs-check |
 | R5 Limiter present but counter is client-supplied (trivially bypassable — worse than none) | serious | **fatal** | **fatal** | confirmed |
 | R6 Limiter keyed on spoofable `X-Forwarded-For` / raw IP, no trusted-proxy (limiter is a no-op) | minor | **serious** | **serious** | confirmed (raw header, no proxy cfg) / needs-check (proxy cfg may be at edge) |
@@ -250,7 +257,7 @@ is the exact canonical one-liner for the finding type — same type ⇒ byte-ide
 | --- | --- |
 | R1 | `Never expose an auth/account endpoint without a rate limiter (per-IP + per-account)` |
 | R2 | `Never expose an SMS/email/push send without per-IP + per-account + global caps (toll-fraud)` |
-| R3 | `Never expose an LLM/expensive-compute endpoint without a per-user quota and a rate limiter` |
+| R3 | `Never expose an LLM/expensive-compute endpoint without a rate limiter` |
 | R4 | `Never expose a public unauthenticated write without a rate limiter` |
 | R5 | `Never trust a client-supplied count/limit — the rate-limit counter must be server-authoritative` |
 | R6 | `Never key a rate limiter on a spoofable header without a trusted-proxy allowlist` |
@@ -269,7 +276,7 @@ Evidence examples:
 - `app/api/auth/device/start/route.ts:3 — POST device-flow start has no rate limiter (searched: handler, router, global middleware, wrangler/vercel edge config); one while(true) drains the Device Flow quota` · needs-check
 - `app/api/otp/verify/route.ts:2 — OTP verify limit read from req.json().attemptsRemaining (client-supplied counter, trivially bypassed)` · confirmed
 - `api/sms/send.ts:8 — Twilio messages.create with no per-IP/per-account/global cap (SMS toll-fraud surface)` · needs-check
-- `app/api/chat/route.ts:5 — openai.chat.completions.create on a public route, no per-user quota / limiter (budget drain)` · needs-check
+- `app/api/chat/route.ts:5 — openai.chat.completions.create on a public route, no request limiter (budget drain; spend accounting → ai-integration C1)` · needs-check
 - `lib/limit.ts:4 — limiter keyed on raw x-forwarded-for with no trusted-proxy config (attacker rotates the header)` · confirmed
 - `repo:0 — out-of-repo verification required: rate limit on auth/OTP/LLM routes (Cloudflare/Vercel edge)` · needs-check
 
@@ -278,14 +285,15 @@ deployment: **Cloudflare** → a rate-limiting rule in the dashboard/`wrangler` 
 Durable-Object per-IP counter; **Vercel/Next** → Vercel Firewall rule + `@upstash/ratelimit` on the
 route handler; **Express/Fastify** → `express-rate-limit` / `rate-limiter-flexible` on the router;
 **FastAPI** → `slowapi`; **Django/DRF** → throttle classes / `django-ratelimit`; **Rails** →
-`Rack::Attack`. Auth & OTP need **per-IP AND per-account**; SMS/email add a **global** cap; LLM adds a
-**per-user usage quota with a hard cap** (plus a provider-side spending cap and a billing alert).
+`Rack::Attack`. Auth & OTP need **per-IP AND per-account**; SMS/email add a **global** cap; LLM routes get a
+**request limiter** here — per-user usage quotas and provider spend caps are `ai-integration`
+C1/C2's fix (cross-reference, don't prescribe them in an R3 row).
 
 | Finding | Non-technical | Senior |
 | --- | --- | --- |
 | R1 auth, no limiter | "Anyone can hammer your login/reset/code endpoint as fast as they like — that's how passwords get brute-forced and accounts enumerated. Add a limit per user and per IP." | "Mount `express-rate-limit`/`@upstash/ratelimit`/`slowapi`/`Rack::Attack` on the auth routes, per-IP **and** per-account; add a Cloudflare/Vercel edge rule as defence-in-depth. Verify it dominates the route and runs before the work." |
 | R2 send, no caps | "Nothing stops someone triggering thousands of texts/emails through your app — they run up your bill (toll fraud) or spam a victim. Cap it per IP, per account, and overall." | "Per-IP + per-account + global send caps on the SMS/email route; add a provider spend cap and a billing alert. Per-IP defeats one attacker, per-account defeats victim-billing, global caps the bill." |
-| R3 LLM, no quota | "One person (or a bot in a loop) can drain your entire AI budget in minutes. Add a per-user usage cap and a hard spending limit at the provider." | "Per-user quota with a hard cap + a limiter on the route; set a hard spending cap at OpenAI/Anthropic and a billing alert. A `while(true)` on an unmetered `/api/chat` is the budget bomb." |
+| R3 LLM, no limiter | "One person (or a bot in a loop) can hammer your AI endpoint as fast as they like and drain your budget in minutes. Add a request limit." | "Mount a per-IP + per-account limiter on the model route. A `while(true)` on an unthrottled `/api/chat` is the budget bomb. (Per-user usage quotas / provider spend caps are the ai-integration C1/C2 fix — see that finding.)" |
 | R5 client counter | "Your rate limit is a number the user's own browser sends — they just change it. The count has to live on your server where they can't touch it." | "Server-authoritative counter (Redis/Upstash keyed on account+IP), decremented server-side; never read the attempt count from `req.body`/a header/`localStorage`. A client-fed limit is worse than none." |
 | R6 spoofable key | "Your limit is keyed on an address header the attacker can fake on every request, so it never actually limits anyone. Key it on something they can't change." | "Set `trust proxy` to the real proxy count / a trusted-proxy allowlist so `req.ip` is the true client IP; don't key on raw `X-Forwarded-For`. Combine with a per-account key." |
 | R7 in-memory store | "Your limit is remembered only inside one server process — on serverless/multiple servers it resets constantly, so it barely limits anything in production. Use a shared store." | "Move the counter to Redis/Upstash (shared, durable across cold starts/instances); an in-memory `Map` / default `express-rate-limit` store is per-process and near-useless under scale-out." |

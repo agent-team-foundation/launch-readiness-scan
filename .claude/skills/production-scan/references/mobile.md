@@ -109,6 +109,10 @@ Keychain (`SecItemAdd`, `kSecClassGenericPassword`), Android `EncryptedSharedPre
 
 ### M2. No backend proxy for secret-requiring third-party calls — `provable` (this module's own finding)
 
+**Ownership vs `ai-integration` B1:** on a mobile surface this module owns the no-proxy row even
+when the destination is an AI provider (api.openai.com etc.) — `ai-integration` B1 emits only for
+web clients and cross-references `mobile-m2-<anchor>` here. One call site, one row.
+
 The app calls a third-party API that requires a **secret** key **directly from the device**, so the
 key must be in the bundle → extractable. The fix is architectural: proxy through your own backend.
 This is the design fact `secrets` does not carry (it owns the *key value*; this module owns *the app
