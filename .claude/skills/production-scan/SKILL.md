@@ -37,7 +37,7 @@ restate or second-guess its rules here.
 
 1. **Language Popup** → Always show AskUserQuestion for language (Step 0)
 2. **Calibration Questions** → Always ask 4 questions via AskUserQuestion (Step 1)
-3. **Cache Check** → Check for cached result (Step 1.5)
+3. **Cache Check** (Step 1.5 — runs mid-Step-2, after 2.1 builds the file list)
    - IF CACHED: unwrap + render the cached report to the user, then continue from Step 9
    - IF NOT CACHED: Continue to step 4
 4. **Scan Repository** → Analyze all applicable verticals (Steps 2-4)
@@ -120,30 +120,42 @@ report is written in the same savage voice (Step 8), in `report_lang` (Step 0).
 
 ## Step 1.5 — Check cache (save time on repeated scans)
 
-**Runs AFTER Step 2.0 (repo-root anchor) + Step 2.1 (scan_depth), because the key
-needs both — but BEFORE the expensive Step 4 detection.** The whole point is to
-serve a cached report only when it would be byte-identical to a fresh scan, so the
-key fingerprints the **working tree the scan actually reads**, not just the commit.
+**Runs as the LAST part of Step 2 — after 2.0 (repo-root anchor), 2.1 (scan_depth +
+`$WORK/full_list.txt`), and 2.2 (which files get analyzed), but BEFORE the expensive
+Step 2.4 vertical detection / Step 4 vertical run.** (In the top flow list it's still
+called "1.5" for continuity, but it executes mid-Step-2 once the file list exists.)
+The whole point is to serve a cached report only when it would be byte-identical to a
+fresh scan, so the key fingerprints the **exact files the scan reads**, git or not.
 
 1. **Generate the cache key — SINGLE definition (this one; the checklist mirrors it):**
    ```bash
-   # worktree fingerprint: HEAD + uncommitted tracked diff + untracked file contents.
-   # This is what makes fix→re-scan correct: edit a file (even uncommitted) and the
-   # fingerprint changes, so the stale pre-fix report is NOT served.
-   WT=$( { git rev-parse HEAD 2>/dev/null || echo NO_GIT;
-           git diff HEAD 2>/dev/null;
-           git ls-files --others --exclude-standard 2>/dev/null | while IFS= read -r f; do
-             printf '%s\0' "$f"; git hash-object "$f" 2>/dev/null; done;
-         } | shasum -a 256 | cut -c1-16 )
+   # Content fingerprint of every file the scan actually reads. The scan's module
+   # greps sweep the on-disk tree (Step 2.2), so the fingerprint covers the SAME
+   # on-disk set — Step 2.1's $WORK/full_list.txt PLUS untracked files (a git repo's
+   # ls-files lists only tracked files, but the greps still read untracked ones).
+   # Any content change to any scanned file — committed, uncommitted, staged,
+   # pre-first-commit, non-git, untracked, or odd-named — changes the key and misses
+   # the stale pre-fix report. This is what makes fix→re-scan correct.
+   {
+     cat "$WORK/full_list.txt"                              # Step 2.1's set (tracked / found)
+     git ls-files --others --exclude-standard 2>/dev/null   # + untracked (empty in non-git; the find branch already lists them)
+   } | LC_ALL=C sort -u > "$WORK/fp_list.txt"
+   WT=$( while IFS= read -r f; do
+           printf '%s\0' "$f"                      # path, NUL-framed (no quoting/collision)
+           if [ -f "$f" ]; then shasum -a 256 "$f" | cut -d' ' -f1; else echo ABSENT; fi
+         done < "$WORK/fp_list.txt" | shasum -a 256 | cut -c1-16 )
    CALIB=$(printf '%s' "<scale>|<data>|<stage>|<type>|<report_lang>" | shasum -a 256 | cut -c1-8)
    cache_key="${owner}-${repo}-${WT}-${CALIB}-${scan_depth}"
    ```
+   Notes:
+   - The fingerprint hashes **file contents** over the on-disk set the greps read
+     (tracked + untracked, vendored dirs already pruned by Step 2.1, `sort -u`
+     order-stable and dedupes the overlap), so it is correct for non-git dirs,
+     git-with-no-commits (staged content), untracked files, and odd-named files —
+     the holes a `git diff HEAD`-only key silently missed.
    - The key includes **`report_lang`** (a zh user must not hit an en cache) and
-     **`scan_depth`** (a SHALLOW cache must not serve a DEEP request). Both are known
+     **`scan_depth`** (a SHALLOW cache must not serve a DEEP request); both are known
      by the time this runs (Step 0 + Step 2.1).
-   - Non-git dirs: `git rev-parse` fails → `NO_GIT` + the diff/untracked parts are
-     empty, so the fingerprint is stable but coarse; caching still works, keyed on
-     the untracked-content hash only. (Acceptable — non-git scans are rare.)
    - Cache path: `.production-scan/cache/{cache_key}.json`
 
 2. **Check if cache is valid:**
@@ -1252,12 +1264,14 @@ shareable without manual deployment.
 - Never skip, never assume English
 
 ✅ **Cache Check (Step 1.5)**
-- Runs after scan_depth is known (Step 2.1), before Step 4 detection
-- Cache key: `{owner}-{repo}-{worktree_fingerprint}-{calibration_hash}-{scan_depth}`
-  where worktree_fingerprint = shasum(HEAD + `git diff HEAD` + untracked file contents)
-- Includes report_lang in the calibration hash and scan_depth in the key
+- Runs after Step 2.1 builds `$WORK/full_list.txt`, before Step 2.4 vertical detection
+- Cache key: `{owner}-{repo}-{content_fingerprint}-{calibration_hash}-{scan_depth}`
+  where content_fingerprint = shasum of (each scanned file's path + its content hash),
+  over Step 2.1's file list — git-agnostic, so non-git / no-commits / odd-named files
+  all invalidate correctly
+- calibration_hash = shasum(scale|data|stage|type|**report_lang**); scan_depth in the key
 - On hit: unwrap the `report` field, RENDER it to the user, then continue from Step 9
-- Valid for 7 days; a fix→re-scan (even uncommitted edits) changes the fingerprint → no stale hit
+- Valid for 7 days; any content change to any scanned file (even uncommitted) → no stale hit
 
 ✅ **GitHub Issues Filing (Step 9)**
 - Automatically file issues for fatal/serious findings
