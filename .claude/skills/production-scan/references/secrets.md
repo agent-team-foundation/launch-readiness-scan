@@ -74,11 +74,15 @@ Regex: `(?i)(api[_-]?key|secret|token|password|passwd|pwd|auth|credential)\s*[:=
 (8-char floor; matches unquoted/env/YAML scalars; apply the name→value rule to YAML block scalars,
 template literals, and `"""…"""` too). Then gate the value:
 
-Compute entropy deterministically (do not eyeball):
+Compute entropy deterministically (do not eyeball). **Feed the value on stdin —
+NEVER as a command-line argument** (argv lands verbatim in the shell transcript,
+process listings, and shell history; stdin via a pipe from the file does not):
 ```bash
-python3 -c 'import sys,math,collections as c;s=sys.argv[1];n=len(s) or 1;\
-print(round(-sum((v/n)*math.log2(v/n) for v in c.Counter(s).values()),2))' "<value>"
+grep -oE '<the matched value regex>' <file> | head -1 | python3 -c 'import sys,math,collections as c;s=sys.stdin.read().strip();n=len(s) or 1;\
+print(round(-sum((v/n)*math.log2(v/n) for v in c.Counter(s).values()),2))'
 ```
+(Any equivalent that pipes the value from the file works; the rule is the raw
+value must never appear as a literal in a command you run.)
 - Keep if entropy is in a token-shaped range (~≥3.5) AND it is not a UUID, a standard hex hash
   (32/40/64), a stopword/placeholder, or ordinary prose/identifier.
 - **Non-entropy password path:** a short low-diversity value on a `password|passwd|pwd` name
@@ -134,12 +138,17 @@ not duplicate it.
 ### Stage 6 — git-history scan (separate pass; redact)
 
 Apply the SAME detectors (Stage 1 + Stage 2 + connection-string) to history, not a per-prefix
-pickaxe:
-- `git log -p --all --full-history` → pipe into a local redacting scan (same detector commands).
+pickaxe — and **never let raw diff output into the transcript**. The redaction is
+the pipeline itself (grep emits only truncated fingerprints, never whole lines):
+```bash
+git log -p --all --full-history | grep -oE '<Stage-1 prefix regex>' | sed -E 's/^(.{8}).*/\1…/' | sort -u
+# which commits: git log --all --full-history -S '<8-char prefix only>' --format='%h %ad %s' --date=short -- .
+```
   **No `| head`** (truncates before the matching commit). Belt-and-suspenders:
-  `git log -p --all --full-history -- '.env*'`.
-- Run detection locally; pass only fingerprint + location + sha onward — never the raw value into
-  evidence/transcript.
+  the same pipeline over `git log -p --all --full-history -- '.env*'`.
+- The `grep -o` + `sed` truncation IS the "local redacting scan" — full diff hunks
+  must never be printed. Pass only fingerprint (prefix + `…`) + location + sha
+  onward — never the raw value into evidence/transcript.
 - History presence = `confirmed` exposure; current validity = `needs-check` unless current reuse in
   HEAD is also shown.
 

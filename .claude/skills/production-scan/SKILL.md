@@ -887,7 +887,7 @@ one-line plain-English meaning.
    |---|---|
    | **Evidence** | the `evidence` `file:line` (inline code). Straight. |
    | **Root cause** | one precise sentence: what's actually wrong and why it matters at this tier. Straight. |
-   | **The fix** | the concrete change: exact file/setting + a `diff`/language-fenced before→after snippet where it helps. Expand the terse JSON `fix` into something the user could hand to an agent — don't just restate it. Copy-pasteable, correct. |
+   | **The fix** | the concrete change: exact file/setting + a `diff`/language-fenced before→after snippet where it helps. Expand the terse JSON `fix` into something the user could hand to an agent — don't just restate it. Copy-pasteable, correct. **Redaction applies here too:** if the offending line contains a secret value, the before/after snippet shows it as `prefix…` (bounded-evidence rule, Step 0) — never reproduce the raw value in the diff. |
    | **Verify** | a command to run, header to `curl`, or test to add that proves it's fixed. Straight. |
 
    **On mobile the table stacks and code wraps** — keep each cell self-contained so a
