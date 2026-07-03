@@ -5,8 +5,7 @@ Reference module for the `auth` vertical. Five sections in the `_TEMPLATE.md` or
 `fatal`; runtime/dashboard/config-dependent risks are `needs-check`, capped at `serious`.
 
 Evidence string is the pinned schema verbatim: `"<path>:<line> — <one-line description>"` plus a
-`confidence: confirmed | needs-check` flag. Output target: `scan-report.json` verticals entry
-`{ "key": "auth", ... }`.
+`confidence: confirmed | needs-check` flag. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table).
 
 **Scope vs `secrets` (ownership matrix, SKILL.md Step 4):**
 - **This vertical is the canonical owner of datastore AUTHORIZATION RULES** — Supabase/Postgres RLS

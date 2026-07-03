@@ -276,7 +276,7 @@ value. Confidence is **not** a blanket per-section tag:
 - `confirmed` only when source→sink→no-sanitizer is fully visible: A/A′, B, C, G/H, **F1**.
 - `needs-check` for D, **F2**, and any A–H case crossing an unresolved boundary.
 
-**Exactly one `confidence` per finding (SKILL.md Step 5).** A finding carries a single enum — never
+**Exactly one `confidence` per finding (SKILL.md Step 4).** A finding carries a single enum — never
 "confirmed; runtime needs-check". The classic temptation here is **F1**: "raw req.body reaches
 `console.log`" is `confirmed` (the leak is visible), while "and it runs in prod with plaintext
 retention" is unverifiable. Set `confidence: confirmed` to the **verdict-relevant claim** (the leak)
@@ -285,7 +285,7 @@ the severity table already caps F1 at serious for exactly this reason, so no sec
 needed. Only split into two findings if the confirmed core and the rider are *independently
 actionable* (they are not, for F).
 
-**Deterministic `id` + canonical `rule` (SKILL.md Step 5).** `id =
+**Deterministic `id` + canonical `rule` (SKILL.md Step 4).** `id =
 "input-data-safety-<check>-<normalized-anchor>"` (anchor = evidence `path:line`, non-alphanumerics →
 `_`, e.g. `input-data-safety-a1-app_py_88`, `input-data-safety-f2-repo_0`). The `rule` is the exact
 canonical one-liner below for the finding type — same type ⇒ byte-identical `rule` across runs:

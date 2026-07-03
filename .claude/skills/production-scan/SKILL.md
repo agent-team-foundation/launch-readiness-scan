@@ -512,13 +512,34 @@ re-scans don't clobber):
    inline as the turn output.
 3. `.production-scan/latest.json` — a copy of the newest JSON (for the fix flow,
    re-scan diff, and "same calibration as last time?").
-4. **POST to API** — After saving locally, send the report to the API for persistence:
+4. **POST to API** — after saving locally, build the **API payload** (NOT the raw
+   scan-report.json — the API contract is a different, validated shape) and POST it:
+
+   | API field | From scan-report.json | Rules the API enforces |
+   | --- | --- | --- |
+   | `id` | `<owner>-<repo>-<yyyymmdd>` per Step 9.5 sanitization | letters/digits/dot/dash/underscore, ≤128 chars |
+   | `repo` / `owner` | repo slug / owner | strings ≤200 |
+   | `scanDate` | date part of `scanned_at` | string ≤40 |
+   | `score` | top-level overall `score` | number 0–100 |
+   | `dims` | one per **8 display dimensions** (schema order): `{name, sub, status}` — `sub` = the dimension `score` (`null` when n/a); `status` = the dimension's stored **`barb`** field — NEVER the literal words pass/fail | 1–12 entries, each `name` non-empty ≤100; **≥1 numeric `sub`**; `status` non-empty ≤120 |
+   | `tally` | `{crit: summary.fatal, high: summary.serious, med: summary.minor, na: summary.n_a}` | 4 non-negative numbers |
+   | `mustfix` | copied verbatim from the JSON's top-level `mustfix[]` (one entry per finding, every severity; `tag`: fatal→`Critical`, serious→`High`, minor→`Medium`). **>100 findings:** keep the first 100 in severity order (Critical, then High, then Medium; ties by dimension schema order) and add a one-line truncation note to the markdown | ≤100 entries; tag exactly one of the three; **all 7 strings non-empty, ≤4000 each** |
+   | `markdown` *(optional)* | the full markdown report | string ≤**200,000 chars** AND total payload ≤**256KB** — drop `markdown` first if either is exceeded |
+   | `calibration` / `scanDepth` *(optional)* | `calibration` / `scan_depth` | scanDepth ∈ DEEP\|SHALLOW\|MINIMAL |
+   | `verdictHandle` / `quip` *(optional)* | `verdict_handle` / `verdict_quip` | stored verbatim by the API (no validator rule; keep ≤500 as skill-side discipline) — lets the hosted page adopt the scan's own voice (renderer support tracked website-side) |
+
    ```bash
-   curl -X POST https://first-tree.ai/api/reports \
-     -H "Content-Type: application/json" \
-     -d @.production-scan/latest.json
+   curl -X POST <base>/api/reports -H "Content-Type: application/json" -d @.production-scan/api-payload.json
    ```
-   If the API returns success, use the returned URL. If it fails, fall back to the static URL.
+   **Submission semantics — one payload, at most 3 delivery attempts:**
+   - Retry (backoff 1s/2s/4s, 10s timeout each) ONLY on network error / timeout / 5xx.
+   - **429** → stop immediately (Retry-After can be up to an hour); fall back per Step 9.5.
+   - **400** → the payload violates the table above; fix the payload — the corrected body
+     is a NEW submission, never re-send an identical body. Reserved-id 400 → append `-2`
+     to the id and resubmit once.
+   - **413** → drop `markdown` from the payload and resubmit once.
+   On 201, use the returned URL; anything else → the Step 9.5 fallback. The per-IP budget
+   is 20 POSTs/hour — one scan = one logical submission.
 
 **`.production-scan/` must be gitignored by default** (add it to `.gitignore`); it
 carries bounded evidence only — **never raw secret values or full file contents**.
@@ -533,6 +554,7 @@ re-scan read **only the JSON** — Markdown is a human-only leaf.
   "version": "1",
   "scanned_at": "<ISO-8601, stamped by the skill>",
   "repo": "<slug>",
+  "owner": "<owner slug>",                                  // repo owner — the API payload needs it; never re-derive
   "report_lang": "en",                                      // Step 0; human prose lang (en|zh|ja|es|fr|…)
   "tier": "Launch-ready",                                   // tier judged against
   "tier_source": "calibration | upgraded-by-detection",
@@ -544,36 +566,59 @@ re-scan read **only the JSON** — Markdown is a human-only leaf.
                    "type": "..." },                         // captured answers (Q1-Q4)
   "scan_depth": "DEEP",                                     // DEEP | SHALLOW | MINIMAL (Step 2.1)
   "coverage": { "analyzed": 412, "total": 412 },            // X of Y source files fully analyzed (Step 2.2)
+  "score": 81,                                              // overall 0-100 = round(mean of applicable dimension scores) — Step 8 formula, stored so no consumer re-derives it
   "dimensions": [
     { "key": "secrets-credentials", "name": "Secrets & Credentials", "status": "pass | fail | n/a", "n_a_reason": null,
       "score": 88,
+      "barb": "<the ≤120-char savage one-liner for this dimension (detail-table STATUS text); n/a dims: 'N/A — <short reason>'>",
       "findings": [
-        { "id": "secrets-1", "severity": "fatal",          // fatal|serious|minor
+        { "id": "secrets-stage1-src_db_ts_12", "severity": "fatal",  // fatal|serious|minor; id = <vertical>-<check>-<normalized-anchor> (Step 4 id spec)
           "confidence": "confirmed",                        // confirmed|needs-check
           "evidence": "src/db.ts:12 — Supabase service key hardcoded (sb_secret_…)",
           "rule": "Never ship a service key in tracked source",
           "fix": "Move it to an env var and rotate the key" } ] }
   ],
-  "summary": { "fatal": 1, "serious": 1, "minor": 3, "n_a": 2 }
+  "summary": { "fatal": 1, "serious": 1, "minor": 3, "n_a": 2 },
+  "mustfix": [                                              // ONE entry per finding, EVERY severity (fatal→Critical, serious→High, minor→Medium) — the Step 8 card content, stored so markdown/HTML/API all read the same cards
+    { "tag": "Critical", "title": "<plain title>", "roast": "<one-line roast>",
+      "evidence": "<path:line — …>", "cause": "<root cause>", "fix": "<the fix>",
+      "verify": "<how to verify>" }                          // all 7 strings MANDATORY non-empty, ≤4000 chars each
+  ]
 }
 ```
 
 **The schema is closed.** A `findings[]` object has exactly these six fields
-(`id / severity / confidence / evidence / rule / fix`) and a vertical has exactly
-(`key / status / n_a_reason / findings`). **No module may add a field** — no
+(`id / severity / confidence / evidence / rule / fix`) and a dimension entry has exactly
+(`key / name / status / n_a_reason / score / barb / findings`) — `score` is the 0–100 subscore
+(`null` when `status` is `n/a`), computed by the Step 8 penalty arithmetic, stored so the
+markdown, the HTML, and the API payload all read the SAME numbers and never re-derive
+them. **No module may add a field** — no
 `status: Unknown` on a finding, no separate "explanation" field. Everything a module
 wants to convey goes into `evidence` / `fix` / `rule`. Downstream (Markdown + frontend
 card) reads these fields directly with no second classification pass.
 
-**`status` is mechanical, not judged:**
-- `n/a` — the vertical's applies-when gate was not met (`n_a_reason` set to the module's
-  N/A wording).
-- `fail` — the vertical applied and produced **≥1 finding** of any severity.
-- `pass` — the vertical applied and produced **zero** findings.
+**The `dimensions[]` array is the 8 DISPLAY dimensions (not the 11 verticals), in this
+exact `key` order (also the radar axis order before worst-first sorting for tables):**
+`secrets-credentials`, `auth-access`, `input-data-safety`, `error-handling`,
+`tests-ci`, `observability`, `deploy-config`, `performance`.
 
-The frontend card is rendered by the existing landing-page UI from this JSON
-(`verdict`+`tier` → the headline band; `summary` → the dimension cards; `findings` →
-the must-fix rows) — the skill emits JSON, it does NOT generate HTML.
+**Consolidation semantics (verticals → display dimension) — mechanical:**
+- A dimension's `findings` = every emitted finding row whose id prefix maps to it via the
+  Step 2.4 closed table, regardless of which vertical produced it.
+- `status` = `n/a` **iff ALL verticals feeding that dimension are n/a** (`n_a_reason` =
+  the feeding verticals' N/A wordings joined with ` · `); else `fail` if the dimension
+  has ≥1 finding; else `pass`. A finding mapped into a dimension whose other feeders are
+  n/a still counts — the subscore starts at 100 and subtracts normally.
+- `summary.n_a` counts DISPLAY dimensions with `status: n/a` (0–8), not verticals.
+- The all-n/a case is unreachable: `secrets` applies to every repo (Step 2.4), so
+  Secrets & Credentials always carries a numeric score — the overall mean and the API's
+  ≥1-numeric-sub rule are always satisfiable. If a scan somehow produces zero applicable
+  dimensions, do NOT post it; report the anomaly locally.
+
+The hosted report page is rendered by the website from the POSTed API payload
+(Step 7 item 4); the skill's own artifacts are the JSON + the markdown. The skill
+generates HTML only as the local fallback (`.production-scan/<id>.html` from
+`references/report-template.html`) when the POST fails — never as the primary path.
 
 ### `scan-report.md` shape — the canonical chat report (rendered from the JSON, in order)
 
@@ -654,17 +699,22 @@ render the ASCII equivalent of the same thing.
   overall, not per dimension, not in the radar, not in tables, not in any card or box. A
   number is more honest and more shareable than a letter bucket ("70" reads as "so close";
   "C" reads as "meh").
-  - **Per-dimension subscore (0–100) — SEVERE penalties.** Start at 100, subtract per
-    finding **owned by that vertical**: **fatal −60, serious −40, minor −12**. No
+  - **Per-dimension subscore (0–100) — SEVERE penalties, pure arithmetic.** Only
+    `findings[]` rows subtract — prose notes, cross-references, and suppressed/deferred
+    mentions NEVER affect any score. Start at 100, subtract per finding row **mapped to
+    that dimension by the Step 2.4 closed id-prefix table**: **fatal −60, serious −40,
+    minor −12**. No
     needs-check discount — an unverified serious still docks the full 40 (bias toward
     scaring the user into checking). Floor at 0, round to an integer. A vertical with no
     findings = 100; an `n/a` dimension is shown as `–`, excluded from the radar and the
-    average. **The severity IS the subscore** — one serious finding alone drops a dimension
-    to ~48-60, one fatal to ~40 or below. If a dimension reads 80+, it genuinely has at most
+    average. **The severity IS the subscore** — one serious finding alone puts a dimension
+    at exactly **60** (serious + a minor = 48), one fatal alone at **40**. If a dimension reads 80+, it genuinely has at most
     a minor or two; a blocker must visibly crater its own dimension's number.
   - **Overall score (0–100) — the DIRECT AVERAGE of the applicable subscores.** No cap, no
     global penalty sum, no second formula: `overall = round(mean(subscores of applicable
-    dimensions))`, excluding every `n/a` (`–`) dimension. Because the per-dimension
+    dimensions))`, excluding every `n/a` (`–`) dimension. Rounding is **half-up**
+    (81.5 → 82) at the single final step — subscores are already integers, so the mean
+    is the only place rounding happens. Because the per-dimension
     penalties are severe, blockers can't hide — a couple of cratered dimensions (48, 48)
     drag the mean down on their own, and the headline number always reconciles to the
     numbers shown in the breakdown (no "70 overall but every dimension is 90+" confusion).
@@ -678,15 +728,16 @@ render the ASCII equivalent of the same thing.
 
     **Worked example (tdoc), severe penalties.** 8 dimensions: Error Handling **100**,
     Tests & CI **100** (no findings); Secrets & Credentials **88**, Authentication & Access **88**,
-    Observability **88**, Performance **88** (one minor each: 100−12); Input & Data Safety **48**
-    and Deploy Config **48** (each has one serious + one minor: 100−40−12). `overall` = direct mean
-    of `{100,100,88,88,88,88,48,48}` = **81**. The two cratered 48s are the blockers,
+    Observability **88**, Performance **88** (one minor each: 100−12 — that is **2 serious + 6
+    minor findings in total**, i.e. `2 High · 6 Medium` on every card/tally surface); Input & Data
+    Safety **48** and Deploy Config **48** (each has one serious + one minor: 100−40−12).
+    `overall` = direct mean of `{100,100,88,88,88,88,48,48}` = **81**. The two cratered 48s are the blockers,
     visible in the breakdown, and the 81 is exactly their average with the rest — the
     headline and the breakdown always agree.
   - **Score bar** — a 10-cell block bar (`█` filled / `░` empty), `round(score/10)` cells,
-    for the overall score in the container header. Per dimension in the detail table, a
-    10-cell bar keyed to its subscore (`round(subscore/10)`), so the table reads as a
-    mini-chart. In the HTML report the same subscores drive the radar polygon (8 axes —
+    for the overall score (card + container header) and per dimension in the **overview
+    chart**. The **detail table** uses the 5-cell `▓`/`░` mini-bar (`round(subscore/20)`
+    cells) — two surfaces, one number each. In the HTML report the same subscores drive the radar polygon (8 axes —
     one per dimension; `n/a` dimensions are excluded from the radar and
     from the average; radius = subscore%). No letters — the bar +
     the number ARE the score.
@@ -743,7 +794,7 @@ one-line plain-English meaning.
      long, cut it; a tight 45-word roast hits harder than a rambling 100-word one. (Counts
      words in `report_lang`; for CJK, aim for a comparably tight ~2–3 sentence body.)
    - **(f) Standing line** — a one-line footer: the score + the blocker counts
-     (`81 / 100 · 0 Critical · 2 High · 5 Medium`).
+     (`81 / 100 · 0 Critical · 2 High · 6 Medium` — the tdoc worked example's counts).
 
    **Finding-summary convention (the card's severity chips).** Replace the old hashtag
    meme tags with **severity-graded finding chips** drawn straight from `summary`:
@@ -752,7 +803,7 @@ one-line plain-English meaning.
    `Medium: N`; a scan with no findings shows none). The chips are **color-coded by
    severity** — Critical red (`🔴`), High orange (`🟠`), Medium yellow (`🟡`) on any surface
    that renders color; inside a drawn monospace box the color drops and the words carry
-   (`Critical: 0  High: 2  Medium: 5`, no emoji, per the container rules). This is a factual
+   (`Critical: 0  High: 2  Medium: 6`, no emoji, per the container rules). This is a factual
    severity roll-up, not a joke — the roast lives in the `verdict_quip` and TL;DR above it,
    the chips just tally what was found. The same `Critical/High/Medium` counts also form the
    standing line (f).
@@ -867,11 +918,11 @@ one-line plain-English meaning.
    First Tree. (This is the one place First Tree is named in the report body; the roast
    above stays product-neutral so the *findings* feel like an honest audit, not an ad.)
 
-   **Then the very last line links to the hosted HTML report** (Step 9.5) — the shareable,
-   site-hosted mirror of this same scan, at the **same base as the landing page**
-   (`<base>/production-scan/r/<id>`, where `<base>` comes from `FIRST_TREE_BASE_URL` —
-   see Step 9.5 for the full scheme + graceful-degrade rule):
-   `📄 **Hosted report:** <base>/production-scan/r/<id>`.
+   **Then the very last line is whatever Step 9.5's honest URL rule produced** — on a
+   201, the hosted link (`📄 **Hosted report:** <base>/production-scan/r/<id>`); on any
+   POST failure, the local-fallback line
+   (`📄 **Report saved locally:** .production-scan/<id>.html`) plus the one-line cause.
+   Never print a hosted link that was not confirmed by a 201.
 
 The report is **markdown-only** — it renders directly in the chat conversation. The
 JSON artifact remains the source of truth this markdown is rendered from; the glyphs,
@@ -1108,15 +1159,16 @@ a **shareable URL on first-tree.ai**. The report is now **dynamically rendered**
 shareable without manual deployment.
 
 **URL generation:**
-1. **Try API first**: POST report to `https://first-tree.ai/api/reports`
-2. **If API succeeds**: Use the returned URL (e.g., `https://first-tree.ai/production-scan/r/{id}`)
-3. **If API fails**: Fall back to static URL pattern based on environment
-4. **Always show URL**: Display the shareable link as the last line of the report
+1. **Try API first**: POST the payload (Step 7 item 4) to `<base>/api/reports`
+2. **201** → the returned URL is the final line of the report
+3. **Anything else** → NO hosted URL exists; the final line is the local-fallback line
+   (honest URL rule below) — never print a link that 404s
 
-- **Same voice, same numbers.** The HTML report carries the **identical savage 假夸真损
-  voice**, the same **`verdict_handle`** codename in the ghfind "ELITE" position, and the
-  same **0–100 scores** (numbers only, no letters) as the markdown report. It is a mirror,
-  not a re-derivation.
+- **Same numbers, shared voice fields.** The hosted report reads the same stored data
+  as the markdown: the 0–100 scores, dims (with their `barb` lines), the mustfix cards,
+  and — when the renderer adopts them — the payload's `verdictHandle`/`quip`. Numbers are
+  never re-derived; voice surfaces are limited to the fields the payload actually ships
+  (TL;DR roast and hero prose remain markdown-only today).
 - **Accent = the deployed `/production-scan` visual.** Dark background `#040404`,
   warm-ivory body text, the **rainbow gradient used ONLY on the CTA button** (never on body
   text or headings), typography **Inter** (UI/prose) + **JetBrains Mono** (code / scores /
@@ -1133,45 +1185,48 @@ shareable without manual deployment.
   3. **Default to localhost for local development** — If not in First Tree and no env var,
      use `http://localhost:4321/production-scan/r/<id>` for local testing.
 
-  **The URL must ALWAYS be generated and shown** — This is production-critical. The final report
-  MUST include the hosted report URL. Detection priority:
+  **Base-URL detection priority (used when composing the POST target and, on 201, the link):**
   - **First Tree environment → `https://first-tree.ai`** (production, shareable)
   - **`FIRST_TREE_BASE_URL` env var → use that value** (custom deployment)
   - **Fallback → `http://localhost:4321`** (local development)
 
   - The `<id>` is a short, stable slug for this scan:
     - Format: `<owner>-<repo>-<yyyymmdd>` (e.g., `serenakeyitan-tdoc-20260703`)
-    - **SAFETY: Sanitize owner/repo** - Remove special characters except hyphens
-    - **SAFETY: Add timestamp** - Prevents overwriting, allows multiple scans
-    - Store max 30 days of reports (auto-cleanup for privacy)
+    - **Sanitize deterministically, in this order:** lowercase owner and repo; replace
+      every char outside `[a-z0-9._-]` with `-`; collapse runs of `-`; strip leading and
+      trailing `-`/`.`; truncate **owner to 39 and repo to 50 chars** (never truncate the
+      composed id — the date suffix must survive); if the result starts with a
+      non-alphanumeric, prefix `r`; if it equals a reserved sample id, append `-2`
+    - The date suffix separates scans from different days; **a same-day re-scan of the
+      same repo reuses the id and OVERWRITES the hosted report (latest wins — deliberate)**
+    - Reports are stored **permanently** (product decision 2026-07-02) — share links never expire
 - **How the URL is produced (MANDATORY production flow with SAFETY checks):**
   1. After building `scan-report.json`, determine the base URL using the detection logic above
-  2. **SAFETY: Validate and sanitize the report ID:**
-     - Sanitize owner/repo: replace non-alphanumeric chars (except `-`) with `-`
-     - Add timestamp: `<owner>-<repo>-<yyyymmdd>` (e.g., `serenakeyitan-tdoc-20260703`)
-     - Validate length: truncate if longer than 100 chars
-  3. **Attempt to POST the report** to `<base>/api/reports` with retry logic:
-     - Try up to 3 times with exponential backoff (1s, 2s, 4s)
-     - Include timeout of 10 seconds per attempt
-  4. Form the shareable URL: `<base>/production-scan/r/<id>`
-  5. **ALWAYS append the URL** as the very last line of the markdown report:
-     `📄 **Hosted report:** <base>/production-scan/r/<id>`
+  2. **Build the report id with the sanitization algorithm above** (lowercase → charset
+     replace → collapse → strip → per-part truncation → compose with the date; the API
+     regex is `^[a-z0-9][a-z0-9._-]{0,127}$`)
+  3. **Attempt to POST the report** to `<base>/api/reports` per the Step 7 submission
+     semantics — up to 3 delivery attempts (backoff 1s/2s/4s, 10s timeout each) **only for
+     network errors / timeouts / 5xx**; 429 stops immediately, 400 is never re-sent as-is
+  4. On **201**, form the shareable URL `<base>/production-scan/r/<id>` and append it as
+     the report's last line
+  5. On any failure, apply the honest URL rule below (local-fallback line + cause)
 
-  **PRODUCTION REQUIREMENT: The URL must ALWAYS be shown**, even if the POST fails:
-  - If POST succeeds → Show the live hosted URL
-  - If POST fails but running in First Tree → Still show the First Tree URL with a note that it will be available soon
-  - If POST fails in local dev → Show the localhost URL for local testing
+  **Honest URL rule:**
+  - POST succeeded (201) → show the live hosted URL as the final line.
+  - POST failed → there is NO hosted report; never print a URL that 404s. The final line
+    becomes the local fallback:
+    `📄 **Report saved locally:** .production-scan/<id>.html` (generated from
+    `references/report-template.html`), plus one line naming the failure
+    (e.g. "hosted upload failed: storage unavailable").
 
   **The final line MUST be one of:**
-  - `📄 **Hosted report:** https://first-tree.ai/production-scan/r/<id>` (First Tree production)
-  - `📄 **Hosted report:** http://localhost:4321/production-scan/r/<id>` (local development)
-  - `📄 **Hosted report:** <custom-base>/production-scan/r/<id>` (custom deployment)
+  - `📄 **Hosted report:** <base>/production-scan/r/<id>` (POST returned 201)
+  - `📄 **Report saved locally:** .production-scan/<id>.html` (POST failed — any reason)
 
-- **Graceful handling for backend availability:** If the `/api/reports` endpoint is not yet deployed:
-  - Still generate and show the URL (it's the landing page route structure)
-  - Save report locally to `.production-scan/<id>.html` as backup
-  - Add a note if needed: "Report will be available at this URL once processed"
-  - **Never omit the URL** — it's required for production readiness
+- **Backend unavailable (503 / endpoint missing):** same honest rule — save
+  `.production-scan/<id>.html`, show the local final line, name the cause. No
+  speculative URLs: a link is only printed after a 201.
 
 ## PRODUCTION READINESS CHECKLIST
 
@@ -1199,11 +1254,11 @@ shareable without manual deployment.
 - This is THE conversion point - never skip
 
 ✅ **HTML Report URL (Step 9.5)**
-- MUST always generate and show the hosted report URL
-- Auto-detect environment (First Tree → production URL, else → localhost)
-- URL must be the last line of the report
-- Production: `https://first-tree.ai/production-scan/r/<owner>-<repo>`
-- Local: `http://localhost:4321/production-scan/r/<owner>-<repo>`
+- POST once (≤3 delivery attempts); 201 → hosted URL is the last line
+- Any failure → local-fallback line + cause (honest URL rule; no dead links)
+- Auto-detect base (First Tree → production, FIRST_TREE_BASE_URL, else localhost)
+- Production: `https://first-tree.ai/production-scan/r/<owner>-<repo>-<yyyymmdd>`
+- Local: `http://localhost:4321/production-scan/r/<owner>-<repo>-<yyyymmdd>`
 
 ✅ **Report Output & Caching**
 - Save JSON to `.production-scan/<timestamp>-scan-report.json`
@@ -1241,9 +1296,11 @@ For Chinese (`report_lang` = "中文"):
 
 ## Final Report URL
 
-After the fix popup, always show the hosted report URL as the last line:
+After the fix popup, repeat the report's final line — whichever the honest URL rule
+produced:
 
-`📄 **Hosted report:** https://first-tree.ai/production-scan/r/<owner>-<repo>-<date>`
+`📄 **Hosted report:** <base>/production-scan/r/<owner>-<repo>-<yyyymmdd>` (POST returned 201)
+`📄 **Report saved locally:** .production-scan/<id>.html` (POST failed)
 
 ## Next step — the product fix flow (user-initiated)
 

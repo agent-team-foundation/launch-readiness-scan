@@ -6,8 +6,7 @@ findings that are **reachable from the effective production entrypoint** (Sectio
 `fatal`; runtime/dashboard/topology/edge-dependent risks are `needs-check`, capped at `serious`.
 
 Evidence string is the pinned schema verbatim: `"<path>:<line> — <one-line description>"` plus a
-`confidence: confirmed | needs-check` flag. Output target: `scan-report.json` verticals entry
-`{ "key": "deploy-config", ... }`.
+`confidence: confirmed | needs-check` flag. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table).
 
 **Scope vs `secrets`:** the secrets vertical owns hardcoded **secret** values (keys, tokens,
 connection strings, tracked `.env` with live keys, tfstate/`.npmrc` with tokens). This vertical
