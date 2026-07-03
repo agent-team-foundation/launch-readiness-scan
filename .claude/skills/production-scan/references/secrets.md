@@ -38,8 +38,13 @@ through:
 ```bash
 # ERE rules (regex contains no "(?"):
 grep -rnoE '<rule regex>' . | sed -E -e 's/^([^:]+:[0-9]+:.{16}).*/\1…/' -e t -e 's/^(.{16}).*/\1…/'
-# PCRE rules (regex contains "(?" — grep -E cannot run them; macOS grep has no -P):
-find . -type f -not -path './.git/*' | xargs perl -nle 'if (/<rule regex>/) { print "$ARGV:$.:" . substr($&,0,16) . "…" } close ARGV if eof' 2>/dev/null
+# PCRE rules (regex contains "(?" — grep -E cannot run them; macOS grep has no -P).
+# Put the rule in a file via a QUOTED heredoc (immune to quotes/backslashes in the
+# regex), NUL-delimit the file walk, match with a GLOBAL loop (all hits per line):
+REF="$(mktemp)"; cat > "$REF" <<'RE'
+<rule regex>
+RE
+find . -type f -not -path './.git/*' -print0 | RE_FILE="$REF" xargs -0 perl -nle 'BEGIN{open F,"<",$ENV{RE_FILE};$re=<F>;chomp $re} while (/$re/g) { print "$ARGV:$.:" . substr($&,0,16) . "…" } close ARGV if eof' 2>/dev/null; rm -f "$REF"
 ```
 Notes: fingerprints are the first **16 chars** of the match; two same-prefix keys can still
 collide — dedupe is advisory, the `path:line` anchor is a finding's identity. The rule
@@ -105,12 +110,21 @@ import sys,math,collections as c,re
 for s in sys.stdin.read().split():
     n=len(s) or 1
     e=round(-sum((v/n)*math.log2(v/n) for v in c.Counter(s).values()),2)
-    ph=bool(re.search(r"example|test|sample|your_|changeme|dummy|xxxxx|placeholder|localhost",s,re.I))
-    print(e, "placeholder" if ph else "candidate")'
+    ph=bool(re.search(r"example|test|sample|your_|changeme|dummy|xxxxx|placeholder|localhost|endpoint|client",s,re.I))
+    uuid=bool(re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",s,re.I))
+    hexh=bool(re.fullmatch(r"[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}",s,re.I))
+    kind="placeholder" if ph else "uuid" if uuid else "hexhash" if hexh else "candidate"
+    print(e, kind)'
 ```
-YAML **block scalars** (`key: |`): the value lives on the following lines — anchor
-the first content line of the block, not the `|` marker line. (The values flow
-file → pipe → python; they never appear as literals and are never echoed.)
+Verdict from the printed pair alone: `candidate` with entropy ≥3.5 → keep;
+`placeholder`/`uuid`/`hexhash` → drop (the UUID/hex/prose exclusions are decided by
+this classifier IN the pipe — never by reading the value). The "ordinary prose"
+exclusion is entropy-mechanical: prose scores <3.5 and falls out of the gate.
+
+YAML **block scalars** (`key: |`): the value lives on the following lines and has no
+`name=value` shape — skip the perl extractor and feed the first content line of the
+block directly: `sed -n '<first content line>p' <file> | awk '{$1=$1};1' | python3 -c '…same classifier…'`.
+(The values flow file → pipe → python; they never appear as literals and are never echoed.)
 - Keep if entropy is in a token-shaped range (~≥3.5) AND it is not a UUID, a standard hex hash
   (32/40/64), a stopword/placeholder, or ordinary prose/identifier.
 - **Non-entropy password path:** a short low-diversity value on a `password|passwd|pwd` name
@@ -128,8 +142,9 @@ file → pipe → python; they never appear as literals and are never echoed.)
 Decode is bounded (see "Decode bounds"). JWT payload is the one mandatory decode.
 - `sb_secret_` → service-equivalent, **provable-fatal, no decode**.
 - Legacy JWT (`eyJ…`): decode **bounded — print the role claim only, never the payload**:
-  `printf '%s' '<token>' | cut -d. -f2 | base64 -d 2>/dev/null | python3 -c 'import sys,json;print(json.load(sys.stdin).get("role","<none>"))'`
-  (the token reaches the pipe from the redacted detection anchor's line via `sed -n '<line>p' | grep -oE 'eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+'` — never pasted as a literal).
+  `sed -n '<line>p' <file> | grep -oE 'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+' | head -1 | python3 -c 'import sys,base64,json; p=sys.stdin.read().strip().split(".")[1]; p += "=" * (-len(p) % 4); print(json.loads(base64.urlsafe_b64decode(p)).get("role","<none>"))'`
+  (base64url + missing padding handled — plain `base64 -d` fails on unpadded JWT
+  payloads; the token flows file → pipe → python, never pasted as a literal).
   `service_role` = high; `anon` → Stage 4. Decoding proves shape/intent, NOT signature validity/expiry/project binding → live
   validity stays `needs-check`.
 - Firebase Admin SDK JSON: `"type":"service_account"` **and** `"private_key"` → exposed server
@@ -178,8 +193,11 @@ families:
 ```bash
 # family 1 — Stage-1 provider prefixes. Fingerprint = first 16 chars + total length,
 # so same-prefix keys of different lengths stay distinct; same-prefix same-length keys
-# CAN collide — dedupe is advisory, treat each fingerprint as "≥1 exposure":
+# CAN collide — dedupe is advisory, treat each fingerprint as "≥1 exposure".
+# ERE rules:
 git log -p --all --full-history | grep -oE '<Stage-1 prefix regex>' | awk '{ print substr($0,1,16) "…len" length($0) }' | sort -u
+# PCRE rules ("(?"-rules) use the same heredoc-regex perl runner over the log stream:
+git log -p --all --full-history | RE_FILE="$REF" perl -nle 'BEGIN{open F,"<",$ENV{RE_FILE};$re=<F>;chomp $re} while (/$re/g) { print substr($&,0,16) . "…len" . length($&) }' | sort -u
 # family 2 — Stage-2 generic name=value assignments (fingerprint = name + first 4 value
 # chars; length varies with the name — it is a locator, not an identity; entropy-gating
 # history hits is impossible without the raw value, so tag them needs-check):
