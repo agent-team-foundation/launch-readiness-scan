@@ -63,5 +63,4 @@ Short anchors so severity is repeatable across runs. Each: a code snippet → it
 ## 5. Evidence + fix
 
 How to cite evidence (the pinned `"<path>:<line> — <desc>"` shape) and the one-line fix for each
-finding type, written at the user's communication level (set from Q5: senior → technical /
-file:line / exact fix; non-technical → plain language, no unexplained acronyms).
+finding type: technical, concrete, with file:line and the exact fix.

@@ -315,19 +315,19 @@ Examples:
 - `auth.js:16 — raw req.body (email + password) written to console.log; prod execution / plaintext retention unverified` · confirmed
 - `svc.js:30 — logger.info(user): object PII content unresolved` · needs-check
 
-**Fix (one line, at the user's communication level from Q5):**
+**Fix (one line, concrete with file:line + exact snippet):**
 
-| Finding | Non-technical | Senior |
-| --- | --- | --- |
-| SQLi (A) | "Line 88 glues whatever the user types straight into a database command — an attacker could read or wipe your whole database. Pass the value as a separate argument so it's treated as data, not code." | "Bind as a separate arg: `cur.execute("… WHERE id = %s", (uid,))` (NOT `% uid`); or use the ORM. Dynamic identifiers → allowlist." |
-| NoSQLi (A′) | "Your code hands the user's whole input to the database as the search filter — they can sneak in operators to bypass it. Pull out only the fields you expect." | "Extract + cast each field (`{email: String(req.body.email)}`); never spread `req.body` into a Mongo filter; no `$where` with user strings." |
-| Command injection (C1–C4) | "This runs the user's text as a system command — they could run anything on your server. Pass the command as a list of arguments and turn off the shell." | "Arg-array, `shell=False`/`shell:false`, constant executable; never interpolate untrusted data into the command or a leading-dash option." |
-| Code-eval (C5) | "This runs user text as program code — full control of the app. Replace `eval` with a safe parser." | "Remove `eval`/`Function`/`vm` over untrusted input; use a typed parser / `JSON.parse` / a lookup table." |
-| SSRF (H) | "Your server fetches whatever web address the user gives it — an attacker can point it at your internal systems or cloud secrets. Only allow hosts you trust." | "Allowlist the destination host; block private + link-local ranges (incl. 169.254.169.254) before the request." |
-| Path traversal (G) | "The user controls which file gets opened — they can use `../` to reach files they shouldn't. Lock it to one folder." | "`path.resolve` + assert `startsWith(BASE)`, or `basename()`/name-allowlist before the fs/sendFile call." |
-| XSS (B) | "This drops user text directly into the page, so someone could inject a script in your visitors' browsers. Encode it for where it's used." | "Context-appropriate encoding/removal: DOMPurify for HTML-body; scheme allowlist for `href`/`src`; leave framework autoescaping on; drop `\|safe`/`mark_safe`/`{@html}`. DOMPurify is NOT universal — wrong for URL/JS/CSS/attribute contexts." |
-| PII in logs (F1/F2) | "Your logs may record people's emails/passwords in plain text — anyone who can see the logs sees those. Stop logging the raw request; log an ID instead." | "Redact the exact sink (a logger config can miss `console.log`/child loggers); never log `req.body`/`user` wholesale; F2: confirm the object isn't PII." |
-| Missing validation (D) | "This endpoint trusts whatever is sent for fields that matter (like price or amount). Add a check so only allowed values get through." | "Allowlist write fields (no `{...req.body}` mass-assign); derive price/amount server-side; add a zod/pydantic schema, reject on parse failure. (Privilege fields like role/is_admin are covered by the auth module.)" |
+| Finding | Fix |
+| --- | --- |
+| SQLi (A) | Bind as a separate arg: `cur.execute("… WHERE id = %s", (uid,))` (NOT `% uid`); or use the ORM. Dynamic identifiers → allowlist. |
+| NoSQLi (A′) | Extract + cast each field (`{email: String(req.body.email)}`); never spread `req.body` into a Mongo filter; no `$where` with user strings. |
+| Command injection (C1–C4) | Arg-array, `shell=False`/`shell:false`, constant executable; never interpolate untrusted data into the command or a leading-dash option. |
+| Code-eval (C5) | Remove `eval`/`Function`/`vm` over untrusted input; use a typed parser / `JSON.parse` / a lookup table. |
+| SSRF (H) | Allowlist the destination host; block private + link-local ranges (incl. 169.254.169.254) before the request. |
+| Path traversal (G) | `path.resolve` + assert `startsWith(BASE)`, or `basename()`/name-allowlist before the fs/sendFile call. |
+| XSS (B) | Context-appropriate encoding/removal: DOMPurify for HTML-body; scheme allowlist for `href`/`src`; leave framework autoescaping on; drop `\|safe`/`mark_safe`/`{@html}`. DOMPurify is NOT universal — wrong for URL/JS/CSS/attribute contexts. |
+| PII in logs (F1/F2) | Redact the exact sink (a logger config can miss `console.log`/child loggers); never log `req.body`/`user` wholesale; F2: confirm the object isn't PII. |
+| Missing validation (D) | Allowlist write fields (no `{...req.body}` mass-assign); derive price/amount server-side; add a zod/pydantic schema, reject on parse failure. (Privilege fields like role/is_admin are covered by the auth module.) |
 
 The emit gate is structural (source→sink→no-sanitizer), not a numeric float — so two runs of the
 same repo yield the same verdict. Inline suppression directives near a sink are reported as an extra

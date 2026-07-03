@@ -282,8 +282,8 @@ Evidence uses the pinned shape verbatim: `"<path>:<line> — <one-line descripti
 `confidence` flag. **Never put a raw secret value in evidence** (truncate to prefix + `…`). The
 findings object is **closed** (`id / severity / confidence / evidence / rule / fix` only) — there is
 **no separate "explanation" field**. The plain-language "why it matters" goes inside `evidence` (the
-one-line description) and the copy-pasteable remediation inside `fix`, both phrased at the Q5 comm
-level (senior → terse + exact snippet; non-technical → plain sentence + snippet).
+one-line description) and the copy-pasteable remediation inside `fix` — terse, with the exact
+file:line and snippet.
 
 | Finding | Evidence example | Copy-pasteable fix |
 | --- | --- | --- |
@@ -301,8 +301,3 @@ level (senior → terse + exact snippet; non-technical → plain sentence + snip
 | F2 unverified JWT | `src/auth.ts:8 — jwt.decode() used for auth (no signature check)` · confirmed | `jwt.verify(token, SECRET, { algorithms: ["HS256"] })`; never `decode` for auth, never `alg:none`. |
 | F5 mass-assignment | `api/users/update.ts:6 — update({...req.body}) into a table with a role/tenant column` · confirmed | Allowlist updatable fields: `update({ name, email })` — never spread the raw body into a row with `role`/`is_admin`/`tenant`/`tenant_id`. |
 | A7 / A5b / B2 / B3 / C2 / C3 / D1c / D4 / F3 / F6 needs-check | `<path>:<line> — couldn't verify <X>; check <dashboard/middleware/helper>` · needs-check | One concrete thing to check (dashboard RLS toggle, middleware coverage, helper's owner filter, console rules, the procedure's auth context) — phrased as "verify", never asserted. |
-
-Non-technical rephrasing (driven by comm_level), e.g. A1:
-> "Right now anyone on the internet can read and edit every row in your `messages` table. Paste this
-> into your SQL editor to lock it down, then add a rule so each person only sees their own rows:
-> `ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;`"

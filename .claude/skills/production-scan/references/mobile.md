@@ -8,7 +8,7 @@ device-dependent risks are `needs-check`, capped at `serious`.
 Evidence string is the pinned schema verbatim: `"<path>:<line> — <one-line description>"` plus a
 `confidence: confirmed | needs-check` flag. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table). Findings object is **closed** (`id / severity / confidence / evidence /
 rule / fix` only) — no separate "explanation" field; the "why it matters" goes in `evidence`, the
-copy-pasteable remediation in `fix`, both at the Q5 comm level.
+copy-pasteable remediation in `fix`.
 
 **The mobile threat model, in one sentence: the app binary is in the attacker's hands.** Unlike a
 server, the shipped IPA/APK can be pulled off any device, unzipped, and decompiled. Every string,
@@ -276,8 +276,8 @@ the deep-link param is untrusted input reaching a navigation sink with no allowl
 Evidence uses the pinned shape verbatim: `"<path>:<line> — <one-line description>"` + the
 `confidence` flag. **Never paste a raw secret value** (truncate to prefix + `…`) and never paste a raw
 token. The findings object is **closed** (`id / severity / confidence / evidence / rule / fix`) — the
-plain-language "why it matters" lives inside `evidence`, the copy-pasteable remediation inside `fix`,
-both at the Q5 comm level (senior → terse + exact snippet; non-technical → plain sentence + snippet).
+plain-language "why it matters" lives inside `evidence`, the copy-pasteable remediation inside `fix`
+(terse + exact snippet with `path:line`).
 
 **Deterministic `id` + canonical `rule`.** `id = "mobile-<check>-<normalized-anchor>"` (anchor =
 evidence `path:line`, non-alphanumerics → `_`, e.g. `mobile-m1a-session_ts_12`,
@@ -310,13 +310,3 @@ Cross-reference rows (emit **no** `mobile` finding; point at the owner's `id`):
 - **Server-side missing ownership/role check** behind M6 → `auth` finding `id` (B3/C/F5).
 - **A mobile app talking to Supabase/Firebase with open rules** → `auth` finding `id` (A/D); `mobile`
   does not re-parse rules.
-
-Non-technical rephrasing (driven by comm_level), e.g. M1a:
-> "Your app saves the login token in a plain file on the phone — on a jailbroken or backed-up device
-> anyone can read it and sign in as that user. Store it in the phone's encrypted keychain instead:
-> `await SecureStore.setItemAsync('authToken', token)`."
-
-And M2:
-> "Your app has the OpenAI key built into it, and anyone who installs the app can pull it out and run
-> up your bill. Move the key to your own server and have the app call your server instead — the key
-> never leaves your backend."

@@ -137,6 +137,36 @@ Four questions, asked via **AskUserQuestion, 2-3 at a time, each one short**
 (context goes in chat prose, not the modal). Answers produce an **audit tier**
 (Step 3). The tone of the report does **not** depend on these answers — every
 report is written in the same savage voice (Step 8), in `report_lang` (Step 0).
+The answers are also captured into the report as profile data.
+
+**Batch 1 (sets the provisional tier floor):**
+1. **Expected user scale** — under ~10 (demo) / hundreds (beta) / thousands–millions (public).
+2. **Handles real user data?** — none / emails+passwords / payments / PII.
+3. **Launch stage + urgency** — still building / preparing to launch / already live.
+
+**Batch 2 (Q4 can upgrade the tier):**
+4. **Project type / makes money?** — personal / side-project / startup; charging?
+
+Do **not** ask the user's engineering level — the report's voice is fixed (savage),
+not adapted per user, so that question is gone.
+
+**Deterministic tier mapping (so two identical answer sets always pick the same tier).** Evaluate
+top-to-bottom; the **first** matching rule sets the floor, then apply upgrades:
+1. Q2 = **payments** → **Scale** (handling money is Scale regardless of user count).
+2. Q1 = **thousands+** → **Scale**.
+3. Q1 = **hundreds**, OR Q2 ∈ {emails+passwords, PII} → **Launch-ready**.
+4. Q1 = **<10** AND Q2 = **none** → **Hobby/Demo**.
+5. **Fallthrough default (no rule above matched) → Launch-ready** (the safe default; never leave a
+   combination unmapped).
+- **Q3/Q4 upgrades (raise only, never lower):** charging money (Q4) → **Scale**;
+  already-live-at-size (Q3) → **Scale**; "preparing to launch" (Q3) → at least Launch-ready.
+- **Detection can upgrade further** (Step 3 conflict rule) but never downgrade.
+
+**Minimum-viable calibration:** Q1+Q2 alone yield a valid provisional tier — if the user
+answers Batch 1 and stops, run at that tier rather than blocking (Q3/Q4 could only have
+raised it, so report the floor and note it may be conservative low). For any skipped
+answer, infer a conservative default from the code and say so. If a re-scan finds a prior
+`latest.json`, offer "same calibration as last time?" from its `calibration` block.
 
 ## Step 1.5 — Check cache (save time on repeated scans)
 
@@ -218,36 +248,6 @@ fresh scan, so the key fingerprints the **exact files the scan reads**, git or n
 **This makes a typical multi-thousand-file repo instant on second scan.**
 (Repos over the 50,000-source-file hard abort never get a first scan, so
 never a cached one either.)
-The answers are also captured into the report as profile data.
-
-**Batch 1 (sets the provisional tier floor):**
-1. **Expected user scale** — under ~10 (demo) / hundreds (beta) / thousands–millions (public).
-2. **Handles real user data?** — none / emails+passwords / payments / PII.
-3. **Launch stage + urgency** — still building / preparing to launch / already live.
-
-**Batch 2 (Q4 can upgrade the tier):**
-4. **Project type / makes money?** — personal / side-project / startup; charging?
-
-Do **not** ask the user's engineering level — the report's voice is fixed (savage),
-not adapted per user, so that question is gone.
-
-**Deterministic tier mapping (so two identical answer sets always pick the same tier).** Evaluate
-top-to-bottom; the **first** matching rule sets the floor, then apply upgrades:
-1. Q2 = **payments** → **Scale** (handling money is Scale regardless of user count).
-2. Q1 = **thousands+** → **Scale**.
-3. Q1 = **hundreds**, OR Q2 ∈ {emails+passwords, PII} → **Launch-ready**.
-4. Q1 = **<10** AND Q2 = **none** → **Hobby/Demo**.
-5. **Fallthrough default (no rule above matched) → Launch-ready** (the safe default; never leave a
-   combination unmapped).
-- **Q3/Q4 upgrades (raise only, never lower):** charging money (Q4) → **Scale**;
-  already-live-at-size (Q3) → **Scale**; "preparing to launch" (Q3) → at least Launch-ready.
-- **Detection can upgrade further** (Step 3 conflict rule) but never downgrade.
-
-**Minimum-viable calibration:** Q1+Q2 alone yield a valid provisional tier — if the user
-answers Batch 1 and stops, run at that tier rather than blocking (Q3/Q4 could only have
-raised it, so report the floor and note it may be conservative low). For any skipped
-answer, infer a conservative default from the code and say so. If a re-scan finds a prior
-`latest.json`, offer "same calibration as last time?" from its `calibration` block.
 
 ## Step 2 — Locate the repo, detect size, and determine scan depth
 

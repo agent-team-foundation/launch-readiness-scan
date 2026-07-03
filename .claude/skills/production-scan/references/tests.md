@@ -165,13 +165,10 @@ No cell is ever `fatal` (honesty cap). Below Scale all findings are `minor` advi
 Rules:
 - **"Advisory" defined:** an advisory finding is **capped at `minor`**, so by the SKILL.md verdict
   function it can cost a *perfect* "Ready to launch" (→ Almost there) but can **never** floor the
-  verdict at "Not yet" or "Do not launch". Advisory = severity-capped, NOT verdict-invisible. Below
-  Scale, missing tests are `minor` — they cost a perfect "Ready to launch" (→ Almost there) but
-  never floor the verdict at "Not yet"/"Do not launch". At Scale a real gap is `serious` (→ Not yet).
+  verdict at "Not yet" or "Do not launch". Advisory = severity-capped, NOT verdict-invisible.
 - **Hobby/Demo = `minor` advisory** across the board (tests are "nice to have"). Surface a one-line
   note; it never floors the verdict (worst case: keeps you at Almost there, not Ready).
-- **Launch-ready = `minor` advisory** for everything; recommend the §5 bar. Same as above —
-  capped at `minor`, so it can cost a perfect Ready but never floors at Not yet.
+- **Launch-ready = `minor` advisory** for everything; recommend the §5 bar.
 - **Scale = `serious`** for real gaps, never `fatal`. No-CI-at-all is `serious` (nothing gates a
   regression — worse than CI-without-a-test-step). Auth/payment/webhook gaps are `serious`.
 - **Every emitted finding gates by its severity — `confirmed` and `needs-check` alike** (per the
@@ -229,19 +226,10 @@ Pinned schema; absence findings use `repo:0` / `<manifest>:0`:
 
 **Fix** — target the **minimum viable pre-launch bar**, not high coverage: a build step, a lint
 step, and one smoke test that boots the app and asserts the most critical route returns 200,
-wired so deploy **depends on** it. Phrase at `comm_level`:
+wired so deploy **depends on** it. Concrete, with file:line:
 
-- **Non-technical:** "Nothing checks your app before you publish — if a later change breaks
-  sign-in, you won't know until a user does. Add one quick test that opens your app and confirms
-  the main page loads, plus a build check, and make publishing wait for it to pass. Ask your AI
-  tool: 'add a smoke test that loads the homepage and a GitHub Actions workflow that runs it on
-  every change and blocks deploy if it fails.'"
-- **Writes some code:** "No tests/CI (or the test step doesn't gate). Add a smoke test that boots
-  the app and asserts your most critical route returns 200, wire `npm test`/`pytest` into a
-  GitHub Actions job, make deploy `needs:` it, add `build`+`lint`. Covers regressions cheaply
-  before chasing coverage."
-- **Senior:** "No `test` script / runner (`apps/api/package.json:6`); CI has no runner step or the
-  test job is `continue-on-error` (`ci.yml:11`). Add a smoke test on the highest-stakes route,
+- "No `test` script / runner (`apps/api/package.json:6`); CI has no runner step or the test job is
+  `continue-on-error` (`ci.yml:11`). Add a smoke test on the highest-stakes route,
   `deploy needs: test`, gate on `test`+`build`+`lint`, un-skip `.skip`/`.only` suites, add
   negative-path tests on auth/checkout."
 

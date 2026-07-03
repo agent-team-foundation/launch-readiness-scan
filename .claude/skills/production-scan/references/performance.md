@@ -280,16 +280,16 @@ Examples:
 - `api/list.ts:14 — SELECT * on wide table posts (TEXT body pulled on every list render)` · `confidence: confirmed`
 - `api/feed.ts:9 — OFFSET pagination with growing page depth (degrades as offset grows)` · `confidence: needs-check`
 
-Fixes (phrased at Q5 comm-level):
+Fixes:
 
-| Finding | Non-technical | Senior |
-| --- | --- | --- |
-| N+1 query | "This asks the database one extra question per row — 1,000 rows means 1,000+ trips. It'll crawl with real users. Load the related data in one go." | "Eager-load the exact relation accessed: `.includes(:customer)` / `select_related`+`prefetch_related` / `include`/JOIN / batched `WHERE id IN (...)`. Same fix for the `Promise.all`-map form. Verify with Bullet/Prosopite under load." |
-| Unindexed FK | "This link between two tables has no index, so the DB scans the whole table to follow it — fine now, slow with lots of rows. Add an index on that column." | "`CREATE INDEX ON child (fk_col);` (left-prefixed; covers single + leading-prefix composite). Postgres/SQLite/Prisma `@relation` don't auto-index FKs; MySQL/InnoDB, Django FK fields, Rails `t.references` do. Confirm no out-of-band index on the live DB." |
-| Unbounded (no LIMIT) | "This loads every row even when you need a few — slower and more memory as the table grows. Ask only for the rows you need (limit / pagination)." | "Push `LIMIT`/pagination and sort/filter into the query on an indexed column; stop slicing after a full fetch. Confirm the table actually grows." |
-| `SELECT *` / over-fetch | "You're loading every column — including big text/image fields — when the list shows a couple. Select just the columns you display." | "Project only needed columns (no `SELECT *`/default-select-all); keep wide TEXT/JSON/BLOB columns off list queries." |
-| Deep-offset pagination | "Paging by 'skip the first N' gets slower the deeper you go — page 5,000 crawls. Switch to 'show me rows after the last one I saw'." | "Replace `OFFSET <large>` with keyset/cursor pagination (`WHERE id < :last ORDER BY id LIMIT n`) on an indexed column; ensure every page path has a finite page size." |
-| No caching (hot path) | "This redoes the same expensive work every visit. Save (cache) the result so repeat visits are fast." | "Wrap this in-handler path in a cache (Redis / `unstable_cache` / `Rails.cache.fetch` / effective `Cache-Control: max-age>0`); set a sane TTL. Check whether a CDN/edge cache already fronts it." |
+| Finding | Fix |
+| --- | --- |
+| N+1 query | "Eager-load the exact relation accessed: `.includes(:customer)` / `select_related`+`prefetch_related` / `include`/JOIN / batched `WHERE id IN (...)`. Same fix for the `Promise.all`-map form. Verify with Bullet/Prosopite under load." |
+| Unindexed FK | "`CREATE INDEX ON child (fk_col);` (left-prefixed; covers single + leading-prefix composite). Postgres/SQLite/Prisma `@relation` don't auto-index FKs; MySQL/InnoDB, Django FK fields, Rails `t.references` do. Confirm no out-of-band index on the live DB." |
+| Unbounded (no LIMIT) | "Push `LIMIT`/pagination and sort/filter into the query on an indexed column; stop slicing after a full fetch. Confirm the table actually grows." |
+| `SELECT *` / over-fetch | "Project only needed columns (no `SELECT *`/default-select-all); keep wide TEXT/JSON/BLOB columns off list queries." |
+| Deep-offset pagination | "Replace `OFFSET <large>` with keyset/cursor pagination (`WHERE id < :last ORDER BY id LIMIT n`) on an indexed column; ensure every page path has a finite page size." |
+| No caching (hot path) | "Wrap this in-handler path in a cache (Redis / `unstable_cache` / `Rails.cache.fetch` / effective `Cache-Control: max-age>0`); set a sane TTL. Check whether a CDN/edge cache already fronts it." |
 
 Every emitted finding follows the **deterministic rule — positive signature matches AND no negative
 signal present** (no numeric score) — and carries its per-finding `confidence`. The report states

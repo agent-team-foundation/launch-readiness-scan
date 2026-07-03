@@ -47,8 +47,8 @@ vertical is scanned.
 ## Minimum viable calibration
 
 Q1 (scale) + Q2 (real user data) alone are enough to pick a tier. If the user answers the first
-batch and bails, run at the inferred tier rather than blocking. Q3–Q5 only refine scope and the
-report's wording, not the tier floor.
+batch and bails, run at the inferred tier rather than blocking. Q3–Q4 refine scope and the
+report's wording; Q4 can still upgrade the tier (charging money → Scale), but the floor never drops.
 
 ## Tier → verdict (handled in SKILL.md)
 

@@ -318,15 +318,15 @@ Evidence examples:
 - `repo:0 — out-of-repo verification required: provider spend cap set in OpenAI/Anthropic dashboard` · needs-check
 - `tools.ts:30 — model tool passes model-supplied args to db.query with no schema/allowlist (also see input-data-safety SQL sink)` · needs-check
 
-**Fix (one line, at the user's communication level from Q5):**
+**Fix (one line, concrete with file:line):**
 
-| Finding | Non-technical | Senior |
-| --- | --- | --- |
-| No server proxy (B1) | "Your app talks to the AI service straight from the user's browser, which means your secret key ships to every visitor and anyone can rack up charges. Move the AI call to your server — the browser should only talk to your backend." | "Move the model call to a server route/action; client POSTs the message to your API, the server holds the key and calls the provider. Remove `dangerouslyAllowBrowser`; never use a client-public env prefix for the key." |
-| No spend cap (C1–C3) | "Nothing stops someone from hammering your AI feature and running up a huge bill. Add a per-user limit in your app, a total spending cap in the provider's dashboard, and a max length on each answer." | "Meter tokens per user (quota table + reject on exceed), add a global cost ceiling/kill-switch, bound `max_tokens`, require auth on the endpoint, AND set a hard spend cap in the provider dashboard (their cap lags)." |
-| Prompt injection (D) | "Your code mixes what the user types into the AI's instructions, so a user can tell the AI to ignore its rules. Keep your instructions separate from user text." | "Keep the system prompt a static literal; pass user input only as a `user`-role message. For retrieved/tool content, delimit as data and don't let the model act on it without validation/confirmation." |
-| Unsafe render (E) | "The AI's answer is dropped straight into the page as HTML, so a malicious answer could run a script in your users' browsers. Show it as text, or clean it first." | "Render model output as text, or `DOMPurify.sanitize` immediately before the HTML sink; disable raw-HTML passthrough in your markdown renderer. Model output → eval/shell/SQL is handled in the input-data-safety module." |
-| Tool guard (F) | "You've given the AI the ability to take actions; make sure it can only do a small, safe set of things and double-check anything it asks to run." | "Validate every model tool-call arg against a schema/allowlist; expose narrow least-privilege tools (no raw-SQL/shell/arbitrary-fetch); gate state-changing effects behind a confirmation/allowlist." |
+| Finding | Fix |
+| --- | --- |
+| No server proxy (B1) | "Move the model call to a server route/action; client POSTs the message to your API, the server holds the key and calls the provider. Remove `dangerouslyAllowBrowser`; never use a client-public env prefix for the key." |
+| No spend cap (C1–C3) | "Meter tokens per user (quota table + reject on exceed), add a global cost ceiling/kill-switch, bound `max_tokens`, require auth on the endpoint, AND set a hard spend cap in the provider dashboard (their cap lags)." |
+| Prompt injection (D) | "Keep the system prompt a static literal; pass user input only as a `user`-role message. For retrieved/tool content, delimit as data and don't let the model act on it without validation/confirmation." |
+| Unsafe render (E) | "Render model output as text, or `DOMPurify.sanitize` immediately before the HTML sink; disable raw-HTML passthrough in your markdown renderer. Model output → eval/shell/SQL is handled in the input-data-safety module." |
+| Tool guard (F) | "Validate every model tool-call arg against a schema/allowlist; expose narrow least-privilege tools (no raw-SQL/shell/arbitrary-fetch); gate state-changing effects behind a confirmation/allowlist." |
 
 The emit gate is structural (client-reachable key / direct-from-client call / untrusted-into-instructions
 / output-into-sink), not a numeric float — so two runs of the same repo yield the same verdict. The raw

@@ -228,9 +228,9 @@ the family-1 `sort -u` list is the authoritative exposure inventory.
 
 ### Verification & scope controls
 
-- **Downgrade/drop placeholders:** `example`, `test`, `sample`, `your_`, `changeme`, `dummy`,
-  `xxxxx`, `placeholder`, `localhost`, `endpoint`, `client`, `AKIAIOSFODNN7EXAMPLE`. A prefix or
-  `.env` path alone is NOT evidence — inspect the matched value.
+- **Downgrade/drop placeholders:** the Stage-2 classifier regex above (`example`, `test`, `sample`,
+  … `client`), plus known dummy keys like `AKIAIOSFODNN7EXAMPLE`. A prefix or `.env` path alone is
+  NOT evidence — inspect the matched value.
 - **Test / fixtures / mocks / `.example` / `.sample`:** still run Stage 1 prefix rules here, emit at
   reduced/`needs-check` severity ("live-looking key in an example file — verify it isn't real").
   Suppress only Stage 2 here. A `sk_live_`/`sb_secret_` in `.env.example` must NOT be dropped.
@@ -321,14 +321,10 @@ Examples:
 `migrations/*.sql — RLS off` is emitted by the **`auth`** module, not `secrets` — `auth` owns the
 datastore-rule verdict. `secrets` cross-references it only for the key-exposure angle.)
 
-Fixes (phrased at Q5 comm-level):
-- **Service/admin key (senior):** "Remove the hardcoded key; load from `process.env`. Rotate it now
+Fixes:
+- **Service/admin key:** "Remove the hardcoded key; load from `process.env`. Rotate it now
   (the committed value is burned). Purge from git history (`git filter-repo`/BFG) — deleting the
   file doesn't unleak it."
-- **Service/admin key (non-technical):** "This is a master password to your whole backend, written
-  in your code. 1) In your dashboard, make a new key and delete this one. 2) Tell your AI tool:
-  'move this key into an environment variable and remove it from the code.' 3) Ask it to remove the
-  key from old versions (git history) too."
 - **Connection string w/ password:** "Your database URL has the password baked into it, in code.
   Move the URL to an environment variable and change the database password — the old one is exposed."
 - **Committed `.env` (real key inside):** "`git rm --cached .env`, add `.env*` to `.gitignore`, and
