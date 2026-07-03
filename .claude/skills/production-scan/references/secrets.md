@@ -30,6 +30,16 @@ Per-step "cannot inspect" wording:
 
 ## 2. What to look for
 
+**GLOBAL TRANSCRIPT RULE — applies to EVERY command in this module:** never print a matched
+line raw. Everything you run lands in the agent transcript, so every detection grep uses the
+one canonical redacting form (`-o` emits only the match, `sed` truncates to a 12-char
+fingerprint = prefix + a few key-specific chars):
+```bash
+grep -rnoE '<rule regex>' . | sed -E 's/^([^:]+:[0-9]+:.{12}).*/\1…/'
+```
+Never `grep -rn` (prints the whole line, secret included), never `cat`/read a matched file
+raw, never paste a matched value into any later command as a literal.
+
 Mirror gitleaks correctly: there is **no global keyword pre-pass**. Prefix anchors run against ALL
 non-excluded files; the keyword filter is per-rule and gates only the generic entropy path.
 
@@ -76,13 +86,15 @@ template literals, and `"""…"""` too). Then gate the value:
 
 Compute entropy deterministically (do not eyeball). **Feed the value on stdin —
 NEVER as a command-line argument** (argv lands verbatim in the shell transcript,
-process listings, and shell history; stdin via a pipe from the file does not):
+process listings, and shell history; stdin via a pipe from the file does not).
+Anchor by the candidate's line number (from the redacted detection pass), strip
+name/assignment/quotes, pipe the bare value in:
 ```bash
-grep -oE '<the matched value regex>' <file> | head -1 | python3 -c 'import sys,math,collections as c;s=sys.stdin.read().strip();n=len(s) or 1;\
+sed -n '<line>p' <file> | sed -E 's/^[^=:]*[:=][[:space:]]*//; s/^["'"'"']//; s/["'"'"'].*$//' | python3 -c 'import sys,math,collections as c;s=sys.stdin.read().strip();n=len(s) or 1;\
 print(round(-sum((v/n)*math.log2(v/n) for v in c.Counter(s).values()),2))'
 ```
-(Any equivalent that pipes the value from the file works; the rule is the raw
-value must never appear as a literal in a command you run.)
+(The value flows file → pipe → python; it never appears as a literal in any
+command and is never echoed — python prints only the entropy number.)
 - Keep if entropy is in a token-shaped range (~≥3.5) AND it is not a UUID, a standard hex hash
   (32/40/64), a stopword/placeholder, or ordinary prose/identifier.
 - **Non-entropy password path:** a short low-diversity value on a `password|passwd|pwd` name
@@ -129,26 +141,35 @@ not duplicate it.
 
 ### Stage 5 — `.env` exposure & hygiene (git plumbing, not globbing)
 
-- Tracked `.env`: `git ls-files | grep -E '(^|/)\.env'`. If tracked, **inspect contents** with
-  Stage 1/2; severity derives from contents (live key inside = high; placeholder-only = minor).
-  Cite the offending line, not file presence.
+- Tracked `.env`: `git ls-files | grep -E '(^|/)\.env'`. If tracked, **inspect contents** by
+  running the Stage 1/2 detector greps against that file **in the canonical redacting form**
+  (§2 global rule) — NEVER `cat`/read the file raw; its whole point is that it is full of
+  secrets. Severity derives from contents (live key inside = high; placeholder-only = minor —
+  the placeholder check runs on the 12-char fingerprint + the variable name, which suffices).
+  Cite the offending line number, not file presence.
 - `.gitignore` hygiene: `git check-ignore .env`. `.env*` not ignored but nothing tracked =
   preventive hygiene (`minor`), never fatal.
 
 ### Stage 6 — git-history scan (separate pass; redact)
 
-Apply the SAME detectors (Stage 1 + Stage 2 + connection-string) to history, not a per-prefix
-pickaxe — and **never let raw diff output into the transcript**. The redaction is
-the pipeline itself (grep emits only truncated fingerprints, never whole lines):
+Apply the SAME detectors to history, not a per-prefix pickaxe — and **never let raw diff
+output into the transcript**. The redaction is the pipeline itself (grep emits only truncated
+fingerprints, never whole lines). Run BOTH families:
 ```bash
-git log -p --all --full-history | grep -oE '<Stage-1 prefix regex>' | sed -E 's/^(.{8}).*/\1…/' | sort -u
-# which commits: git log --all --full-history -S '<8-char prefix only>' --format='%h %ad %s' --date=short -- .
+# family 1 — Stage-1 provider prefixes (12-char fingerprint = prefix + key-specific chars,
+# so distinct keys stay distinct under sort -u):
+git log -p --all --full-history | grep -oE '<Stage-1 prefix regex>' | sed -E 's/^(.{12}).*/\1…/' | sort -u
+# family 2 — Stage-2 generic name=value assignments (fingerprint = name + first 4 value chars;
+# entropy-gating history hits is impossible without the raw value, so tag them needs-check):
+git log -p --all --full-history | grep -oiE '(api[_-]?key|secret|token|password|passwd|pwd|auth|credential)[[:space:]]*[:=][[:space:]]*['"'"'"]?[^'"'"'"[:space:]]{8,}' | sed -E 's/^(.{0,24}[:=][[:space:]]*['"'"'"]?.{4}).*/\1…/' | sort -u
+# which commits (safe: only the 12-char fingerprint enters argv):
+git log --all --full-history -S '<12-char fingerprint, no …>' --format='%h %ad %s' --date=short -- .
 ```
   **No `| head`** (truncates before the matching commit). Belt-and-suspenders:
-  the same pipeline over `git log -p --all --full-history -- '.env*'`.
-- The `grep -o` + `sed` truncation IS the "local redacting scan" — full diff hunks
-  must never be printed. Pass only fingerprint (prefix + `…`) + location + sha
-  onward — never the raw value into evidence/transcript.
+  the same two pipelines over `git log -p --all --full-history -- '.env*'`.
+- These pipelines ARE the "local redacting scan" — full diff hunks must never be printed.
+  Pass only fingerprint + location + sha onward — never the raw value into
+  evidence/transcript. History Stage-2 hits are always `needs-check` (no entropy gate ran).
 - History presence = `confirmed` exposure; current validity = `needs-check` unless current reuse in
   HEAD is also shown.
 
