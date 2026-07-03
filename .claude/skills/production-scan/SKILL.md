@@ -904,10 +904,10 @@ one-line plain-English meaning.
      Error Handling    ██████████  100
      Tests & CI        ██████████  100
      Secrets & Creds   █████████░   88
-     Auth & Access     █████████░   88
+     Input & Data      █████████░   88
      Observability     █████████░   88
      Performance       █████████░   88
-     Input & Data      █████░░░░░   48
+     Auth & Access     █████░░░░░   48
      Deploy Config     █████░░░░░   48
                        └────┴────┘
                        0   50  100
