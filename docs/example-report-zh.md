@@ -1,4 +1,4 @@
-> 注:这是 `report_lang: "zh"` 的样例 —— 人话(毒舌、headline、roast、Root cause 后的散文、CTA、issue 标题)全用中文,而 `file:line`、代码 diff、curl、维度名/表头、`0–100` 分数、`Evidence / Root cause / The fix / Verify` 标签词保持英文。分数是唯一的评级 —— 只有数字,没有字母等级。
+> 注:这是 `report_lang: "zh"` 的样例 —— 人话(毒舌、headline、roast、Root cause 后的散文、CTA)全用中文;issue 标题也用中文但**平实专业、不带毒舌**(毒舌只留在报告里),而 `file:line`、代码 diff、curl、维度名/表头、`0–100` 分数、`Evidence / Root cause / The fix / Verify` 标签词保持英文。分数是唯一的评级 —— 只有数字,没有字母等级。
 
 `serenakeyitan/tdoc`
 
@@ -33,11 +33,11 @@
  挂在帖子里,GitHub 账单和脸一起归零。你不是在做产品,你
  在给别人的嘲讽帖供图。
 
- Critical: 0    High: 2    Medium: 5
+ Critical: 0    High: 2    Medium: 6
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 
-`81 / 100 · 0 Critical · 2 High · 5 Medium`
+`81 / 100 · 0 Critical · 2 High · 6 Medium`
 
 ---
 
@@ -178,3 +178,5 @@ curl -sI https://<worker>/d/<slug>/v/1 | grep -iE 'x-content-type|referrer|conte
 
 > 👉 **想一次把这些全修好?**
 > **[登录 First Tree](https://first-tree.ai),它一次性帮你全部修完 —— 免费。**
+
+📄 **托管报告:** https://first-tree.ai/production-scan/r/serenakeyitan-tdoc-20260703

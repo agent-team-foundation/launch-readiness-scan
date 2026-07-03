@@ -305,8 +305,12 @@ Notes (honesty rule, from DESIGN.md §"Statically provable vs inferred"):
   no-LIMIT, column over-fetch, deep-offset, no-caching, cold FK** — are **minor**, so a single
   uncertain static guess does **not** alone cap the verdict (avoids the "loudest section" failure
   mode). This keeps the section quiet and trusted.
-- **Module is skipped, not downgraded to advisory, below Scale.** Hobby/Launch-ready emit no perf
-  findings at all — the volume framing says these are non-issues until you have the data.
+- **Module is skipped, not downgraded to advisory, below Scale.** *(SUPERSEDED — the shipped
+  `performance.md` runs a baseline check at EVERY tier: N+1 / unbounded queries / missing pagination
+  / no caching on hot reads whenever assessable code exists; deeper load/pooling checks stay
+  Scale-only. Defer to `references/performance.md` + SKILL.md.)* The original design skipped the
+  module below Scale on the volume-framing argument; that was changed during the launch-readiness
+  audit because a missing index or an unbounded query is a real launch risk even at a few hundred users.
 - **Workload caveat (CODEX medium, documented limitation):** the Scale gate keys on users + money +
   live-at-size. A launch-ready-tier app with a genuinely large dataset / batch imports / expensive
   queries despite modest user counts will be skipped here. v1 accepts this (the calibration's scale +

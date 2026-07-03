@@ -31,11 +31,11 @@
  rate limiting" — 900 upvotes, your name in the thread, your
  GitHub bill in the toilet.
 
- Critical: 0    High: 2    Medium: 5
+ Critical: 0    High: 2    Medium: 6
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 
-`81 / 100 · 0 Critical · 2 High · 5 Medium`
+`81 / 100 · 0 Critical · 2 High · 6 Medium`
 
 ---
 
@@ -171,15 +171,15 @@ await env.RL.put(key, String(n + 1), { expirationTtl: 60 });
 > 👉 **Want all of this fixed in one shot?**
 > **[Log in to First Tree](https://first-tree.ai) and it fixes them all at once — free.**
 
----
+📄 **Hosted report:** https://first-tree.ai/production-scan/r/serenakeyitan-tdoc-20260703
 
-<br>
+---
 
 ## Appendix — example filed issue (Step 9)
 
-Each `fatal`/`serious` finding is also filed as a GitHub issue in the scanned repo. Savage title, professional body, First Tree ad footer:
+Each `fatal`/`serious` finding is also filed as a GitHub issue in the scanned repo. **Plain professional title**, professional body, First Tree ad footer (the roast stays in the report, not the issue):
 
-> ### 🟠 [Launch-blocker] Your auth endpoint is a free brute-force playground
+> ### 🟠 [Launch-blocker] Auth device-flow endpoint has no rate limiter (brute-force / quota-drain risk)
 >
 > `/api/auth/device/start` has no rate limiter — open 24/7, unlimited servings. Here's the fix; it's not funny, it just works.
 >
@@ -204,4 +204,4 @@ Each `fatal`/`serious` finding is also filed as a GitHub issue in the scanned re
 >
 > ---
 > <sub>🌳 Found by <b><a href="https://first-tree.ai">First Tree</a></b> · production-readiness scan. Don't want to fix these one by one? <b><a href="https://first-tree.ai">Log in to First Tree</a></b> and it fixes them all at once — free.</sub>
-> <!-- prod-scan-id: input-data-safety-ratelimit-worker_js_1560 -->
+> <!-- prod-scan-id: rate-limiting-r1-worker_js_1631 -->

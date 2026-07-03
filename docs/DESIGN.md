@@ -1,10 +1,16 @@
 # Production Scanner Skill — design doc
 
-Status: SHIPPED — built + dual-reviewed (Codex + Claude). SKILL.md is the runtime authority; where
-this doc and SKILL.md differ on a detail, SKILL.md wins. Review trail: docs/REVIEWS.md.
-Date: 2026-06-26
+Status: SHIPPED — built + reviewed. SKILL.md is the runtime authority; where this doc and SKILL.md
+differ on a detail, **SKILL.md wins** (this doc captures original rationale, not the current contract).
+Date: 2026-06-26 (rationale), last reconciled 2026-07 after the launch-readiness dual audit.
 Author: keyitan + Claude
-Supersedes the monolithic `.claude/skills/production-scan/SKILL.md` (8 fixed weighted dimensions).
+
+> **Drift note (2026-07):** since this doc was written the skill gained 3 verticals (rate-limiting,
+> ai-integration, mobile → 11 total), replaced letter grades with **0–100 numeric scores**, replaced
+> the 5th calibration question / `comm_level` with a fixed **4-question** calibration, and now
+> generates a **local-fallback HTML report** + POSTs to a hosted page. Passages below describing
+> letter grades, `comm_level`/Q5, "does NOT generate HTML", or an 8-vertical set are **historical** —
+> defer to SKILL.md.
 
 ## What we're building
 
@@ -270,9 +276,11 @@ says).
 
 ### The frontend card — rendered, not stored by the skill
 
-The landing-page report UI (the existing letter-grade + per-dimension-card mockup from the
-landing-page work) consumes `scan-report.json` directly. The skill does NOT generate HTML or a
-hosted page — it emits the JSON; the already-built frontend renders the visual. Mapping:
+*(Historical — see the drift note at the top; SKILL.md is current.)* The landing-page report UI
+consumes the POSTed API payload. Current behavior: the skill emits `scan-report.json` + markdown,
+POSTs the report to the hosted page, and generates a **local-fallback HTML report**
+(`references/report-template.html`) when the POST fails. Scores are **0–100 numbers, not letter
+grades.** Mapping:
 `verdict`+`tier` → the headline band; `summary` counts → the dimension cards; `findings` →
 the expandable must-fix rows. This keeps one rendering authority (the frontend owns the visual,
 the skill owns the data) so the card and the Markdown can never disagree — both are JSON renders.
