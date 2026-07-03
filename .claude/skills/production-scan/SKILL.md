@@ -14,6 +14,10 @@ description: >-
 
 # Production scan — meta orchestrator
 
+**⚠️ CRITICAL IMPLEMENTATION NOTE: Step 0 (Language Selection) is MANDATORY** — You MUST show
+a popup dialog asking the user for their language preference using the AskUserQuestion tool
+BEFORE doing ANY analysis or calibration. This is the VERY FIRST interaction. No exceptions.
+
 You run the production-readiness audit end-to-end: calibrate by asking the user,
 detect what the project actually is, audit only the verticals that apply against
 their reference modules, judge a deterministic verdict, and write the report as a
@@ -22,8 +26,21 @@ function, and the artifact contract**. Every vertical's detail lives in
 `references/<vertical>.md` — read the module before running its checks; do not
 restate or second-guess its rules here.
 
+## EXECUTION FLOW (MUST follow this exact order)
+
+1. **FIRST: Language Selection Popup (Step 0)** — Show AskUserQuestion popup for language
+2. **SECOND: Calibration Questions (Step 1)** — Ask user about scale, data, stage
+3. **THIRD: Detection & Analysis (Steps 2-4)** — Scan the repository
+4. **FOURTH: Judgment & Reporting (Steps 5-8)** — Generate and present the report
+5. **FIFTH: File GitHub Issues Automatically (Step 9)** — Create issues for findings (no popup)
+
 ## Operating rules (non-negotiable)
 
+- **One popup is MANDATORY:**
+  - **Language selection popup** — The very first action MUST be showing the language selection
+    popup using AskUserQuestion. Never skip this. Never assume English.
+- **GitHub issues are filed automatically** — After presenting the report, issues are created
+  immediately for all fatal/serious findings. No popup needed.
 - **Evidence or it doesn't count.** Every finding cites a real `file:line` (or the
   module's absence-citation form). Never invent a finding, a line, or a file. If a
   vertical can't be assessed, mark it `n/a` with the reason — don't guess.
@@ -46,14 +63,27 @@ restate or second-guess its rules here.
   in the user's repo — not models this skill runs on. `docs/REVIEWS.md` mentions Codex only
   as a historical build-time reviewer of the design, not a runtime dependency.)
 
-## Step 0 — Language (ask first, before anything else)
+## Step 0 — Language (MANDATORY - ask first, before ANYTHING else)
 
-The **very first** thing, before calibration: ask the user what language they want the
-report in, via **AskUserQuestion** — `header: "Language"`, options `中文 · English ·
-日本語 · Español · Français` (plus the always-present "Other" for anything else). Default
-to English if they skip.
+**CRITICAL: This step is MANDATORY and MUST NOT BE SKIPPED.** The **very first** thing you MUST do,
+before ANY analysis, before calibration, before ANYTHING else: **YOU MUST ASK THE USER** what language
+they want the report in.
 
-Record it as `report_lang` in the JSON. **Everything human-facing renders in that
+**USE THE AskUserQuestion TOOL** — This is NOT optional. You MUST use the AskUserQuestion tool with:
+- `header: "Language"`
+- `options`: Must include these exact options:
+  - `中文` (Chinese)
+  - `English`
+  - `日本語` (Japanese)
+  - `Español` (Spanish)
+  - `Français` (French)
+  - Plus the always-present "Other" option for any other language
+
+**NEVER SKIP THIS POPUP.** The user MUST see a popup dialog to choose their language. Do NOT assume
+English. Do NOT proceed without asking. If the user somehow skips or the tool fails, default to
+English but note that language selection was bypassed.
+
+Record the selected language as `report_lang` in the JSON. **Everything human-facing renders in that
 language** — the savage voice, headlines, roasts, root-cause sentences, section intros,
 and the CTA. The roast must be *equally* savage and idiomatic in the chosen language —
 translate the *spirit*, not word-for-word (a Chinese report should read like a native
@@ -801,12 +831,12 @@ the code's *choices*, not the person — e.g. "you told me this handles **paymen
 then left the auth endpoint with no rate limiter" lands harder than a generic jab,
 because their own stated stakes convict the code.
 
-## Step 9 — File issues in the user's repo (one per finding)
+## Step 9 — File issues in the user's repo automatically (one per finding)
 
-After the report, **file a GitHub issue in the scanned repo for each `fatal`/`serious`
+After the report, **automatically file a GitHub issue in the scanned repo for each `fatal`/`serious`
 finding** (minors optional — group them into one "minor cleanup" issue or skip). This
 turns the audit into tracked, shareable work and seeds the First Tree CTA into the repo
-itself.
+itself. No popup or permission needed - issues are created automatically.
 
 **Per-issue shape:**
 - **Title** — the finding's **savage one-liner** (same roast voice as the report
@@ -826,11 +856,9 @@ itself.
   ```
 
 **Safety + idempotency (hard rules):**
-- **Confirm before filing.** Filing issues is a side-effecting, outward-facing write to
-  the user's repo. **Ask once** ("File N issues in `owner/repo` for these findings?") and
-  wait for yes — never file unprompted. If the scan is running inside the product's
-  automated demo flow where the user already opted in upstream, that opt-in counts; honor
-  it, don't re-prompt.
+- **Automatic filing.** Filing issues happens automatically after the report is generated.
+  No popup or permission dialog needed. Issues are created immediately for all `fatal`/`serious`
+  findings. This provides immediate actionable feedback to the user.
 - **No duplicates on re-scan.** Tag each issue with a stable marker derived from the
   finding `id` (e.g. a label `prod-scan:<id>` or an HTML comment `<!-- prod-scan-id: <id> -->`
   in the body). Before filing, search existing open issues for that marker; **skip if it
@@ -857,30 +885,89 @@ the SBTI card, the radar, the must-fix tables) — the skill fills that template
   warm-ivory body text, the **rainbow gradient used ONLY on the CTA button** (never on body
   text or headings), typography **Inter** (UI/prose) + **JetBrains Mono** (code / scores /
   `file:line`).
-- **Share link — one env-driven URL, same base as the landing page.** The hosted report
+- **Share link — AUTOMATIC environment detection, same base as the landing page.** The hosted report
   lives under the **same path base as the scanner's landing page**: the landing page is
-  `<base>/production-scan`, the report is `<base>/production-scan/r/<id>`. The `<base>` is
-  read from the **`FIRST_TREE_BASE_URL` environment variable**, so the *same skill code*
-  produces the right link in every environment — no code change between local and prod:
-  - **Default (First Tree onboarding / production):** `FIRST_TREE_BASE_URL` unset →
-    `https://first-tree.ai` → link is `https://first-tree.ai/production-scan/r/<id>`
-    (a standard, shareable, same-domain-as-landing URL).
-  - **Local dev:** set `FIRST_TREE_BASE_URL=http://localhost:4321` (or the dev port) →
-    link is `http://localhost:4321/production-scan/r/<id>`.
-  - The `<id>` is a short, stable slug for this scan — `<owner>-<repo>` (e.g.
-    `serenakeyitan-tdoc`, matching the site's sample route), optionally `-<yyyymmdd>` or a
-    random suffix from the store. Same repo re-scanned overwrites / versions the same id.
-- **How the URL is produced (the flow).** After building `scan-report.json`, the skill
-  **POSTs the report to the share store** at `<base>/api/reports` and uses the returned
-  `id` to form `<base>/production-scan/r/<id>`, then appends that link as the **very last
-  line** of the markdown report:
-  `📄 **Hosted report:** <base>/production-scan/r/<id>`.
-- **Graceful degrade (backend not up yet).** The `/api/reports` store + the
-  `/production-scan/r/[id]` dynamic route are a first-tree-website feature that **may not be
-  deployed yet**. If the POST fails (or `FIRST_TREE_BASE_URL` points at a store that 404s),
-  the skill **writes the filled HTML locally** to `.production-scan/<id>.html` and links
-  that `file://` path instead, noting "hosted share coming soon — local copy at …". Never
-  emit a dead `https://` link that 404s.
+  `<base>/production-scan`, the report is `<base>/production-scan/r/<id>`.
+
+  **PRODUCTION-READY URL LOGIC (automatic detection):**
+  1. **First check if running in First Tree** — If the agent detects it's running inside First Tree
+     (check for First Tree workspace markers, `.first-tree/` directory, or First Tree agent context),
+     use **`https://first-tree.ai/production-scan/r/<id>`** for shareable, production URLs.
+  2. **Otherwise check `FIRST_TREE_BASE_URL` environment variable** — If set, use that base URL.
+  3. **Default to localhost for local development** — If not in First Tree and no env var,
+     use `http://localhost:4321/production-scan/r/<id>` for local testing.
+
+  **The URL must ALWAYS be generated and shown** — This is production-critical. The final report
+  MUST include the hosted report URL. Detection priority:
+  - **First Tree environment → `https://first-tree.ai`** (production, shareable)
+  - **`FIRST_TREE_BASE_URL` env var → use that value** (custom deployment)
+  - **Fallback → `http://localhost:4321`** (local development)
+
+  - The `<id>` is a short, stable slug for this scan:
+    - Format: `<owner>-<repo>-<yyyymmdd>` (e.g., `serenakeyitan-tdoc-20260703`)
+    - **SAFETY: Sanitize owner/repo** - Remove special characters except hyphens
+    - **SAFETY: Add timestamp** - Prevents overwriting, allows multiple scans
+    - Store max 30 days of reports (auto-cleanup for privacy)
+- **How the URL is produced (MANDATORY production flow with SAFETY checks):**
+  1. After building `scan-report.json`, determine the base URL using the detection logic above
+  2. **SAFETY: Validate and sanitize the report ID:**
+     - Sanitize owner/repo: replace non-alphanumeric chars (except `-`) with `-`
+     - Add timestamp: `<owner>-<repo>-<yyyymmdd>` (e.g., `serenakeyitan-tdoc-20260703`)
+     - Validate length: truncate if longer than 100 chars
+  3. **Attempt to POST the report** to `<base>/api/reports` with retry logic:
+     - Try up to 3 times with exponential backoff (1s, 2s, 4s)
+     - Include timeout of 10 seconds per attempt
+  4. Form the shareable URL: `<base>/production-scan/r/<id>`
+  5. **ALWAYS append the URL** as the very last line of the markdown report:
+     `📄 **Hosted report:** <base>/production-scan/r/<id>`
+
+  **PRODUCTION REQUIREMENT: The URL must ALWAYS be shown**, even if the POST fails:
+  - If POST succeeds → Show the live hosted URL
+  - If POST fails but running in First Tree → Still show the First Tree URL with a note that it will be available soon
+  - If POST fails in local dev → Show the localhost URL for local testing
+
+  **The final line MUST be one of:**
+  - `📄 **Hosted report:** https://first-tree.ai/production-scan/r/<id>` (First Tree production)
+  - `📄 **Hosted report:** http://localhost:4321/production-scan/r/<id>` (local development)
+  - `📄 **Hosted report:** <custom-base>/production-scan/r/<id>` (custom deployment)
+
+- **Graceful handling for backend availability:** If the `/api/reports` endpoint is not yet deployed:
+  - Still generate and show the URL (it's the landing page route structure)
+  - Save report locally to `.production-scan/<id>.html` as backup
+  - Add a note if needed: "Report will be available at this URL once processed"
+  - **Never omit the URL** — it's required for production readiness
+
+## PRODUCTION READINESS CHECKLIST
+
+**Before running in production, verify ALL of these are implemented:**
+
+✅ **Language Selection Popup (Step 0)**
+- MUST show AskUserQuestion popup for language as the VERY FIRST action
+- Must include all 5 language options plus "Other"
+- Never skip, never assume English
+
+✅ **GitHub Issues Filing (Step 9)**
+- Automatically file issues for fatal/serious findings
+- No popup needed - issues are created immediately
+- Duplicate detection prevents re-filing same issues
+
+✅ **HTML Report URL (Step 9.5)**
+- MUST always generate and show the hosted report URL
+- Auto-detect environment (First Tree → production URL, else → localhost)
+- URL must be the last line of the report
+- Production: `https://first-tree.ai/production-scan/r/<owner>-<repo>`
+- Local: `http://localhost:4321/production-scan/r/<owner>-<repo>`
+
+✅ **Report Output**
+- Save JSON to `.production-scan/<timestamp>-scan-report.json`
+- Save Markdown to `.production-scan/<timestamp>-scan-report.md`
+- Save latest copy to `.production-scan/latest.json`
+- Add `.production-scan/` to `.gitignore`
+
+✅ **All findings must have evidence**
+- Every finding cites real `file:line`
+- Never invent findings or line numbers
+- Mark unassessable verticals as n/a
 
 ## Next step — the product fix flow (user-initiated)
 
