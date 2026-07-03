@@ -206,5 +206,5 @@ Each `fatal`/`serious` finding is also filed as a GitHub issue in the scanned re
 > **Verify** — hammer the endpoint 15× and watch for `429` after the cap.
 >
 > ---
-> <sub>🌳 Found by <b><a href="https://first-tree.ai">First Tree</a></b> · production-readiness scan. Don't want to fix these one by one? <b><a href="https://cloud.first-tree.ai/quickstart?campaign=production-scan&repo=https%3A%2F%2Fgithub.com%2Fserenakeyitan%2Ftdoc">Fix these with First Tree</a></b> and it fixes them all at once — free.</sub>
+> <sub>🌳 Found by <b><a href="https://first-tree.ai">First Tree</a></b> · production-readiness scan. Don't want to fix these one by one? <b><a href="https://cloud.first-tree.ai/quickstart?campaign=production-scan&amp;repo=https%3A%2F%2Fgithub.com%2Fserenakeyitan%2Ftdoc">Fix these with First Tree</a></b> and it fixes them all at once — free.</sub>
 > <!-- prod-scan-id: rate-limiting-r1-worker_js_1631 -->

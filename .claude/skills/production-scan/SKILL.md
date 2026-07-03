@@ -1204,7 +1204,9 @@ itself. No popup or permission needed - issues are created automatically.
   ```
   (The first link is a plain brand mention — leave it `https://first-tree.ai`. The second is
   the convert CTA — use `<CLOUD_HANDOFF>` =
-  `https://cloud.first-tree.ai/quickstart?campaign=production-scan&repo=<url-encoded scanned-repo URL>`.)
+  `https://cloud.first-tree.ai/quickstart?campaign=production-scan&repo=<url-encoded scanned-repo URL>`.
+  **This footer is HTML** (`<a href="…">`), so write the `&` between the two params as `&amp;`;
+  the markdown-link CTAs elsewhere keep a literal `&`.)
 
 **Safety + idempotency (hard rules):**
 - **Automatic filing.** Filing issues happens automatically after the report is generated.

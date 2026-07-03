@@ -285,9 +285,10 @@
   {{CTA_URL}}        the Cloud handoff (SKILL Operating rules, same as landing page):
                      https://cloud.first-tree.ai/quickstart?campaign=production-scan&repo=<X>
                      where <X> = encodeURIComponent of the scanned repo URL
-                     (https://github.com/<owner>/<repo>). The two bare first-tree.ai
-                     links in the card/page foot are brand mentions — leave them bare;
-                     ONLY this convert button uses the handoff.
+                     (https://github.com/<owner>/<repo>). Since this is an HTML
+                     href attribute, write the `&` between params as `&amp;`. The two
+                     bare first-tree.ai links in the card/page foot are brand mentions —
+                     leave them bare; ONLY this convert button uses the handoff.
   {{HERO_PROSE}}     1-2 sentences, concede-then-pivot, report_lang
   {{DIM_LEAD}}       one-line barb introducing the breakdown, report_lang
   {{RADAR_SVG}}      inner SVG you COMPUTE. K = count of dimensions with
