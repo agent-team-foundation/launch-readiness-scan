@@ -794,7 +794,7 @@ one-line plain-English meaning.
      long, cut it; a tight 45-word roast hits harder than a rambling 100-word one. (Counts
      words in `report_lang`; for CJK, aim for a comparably tight ~2–3 sentence body.)
    - **(f) Standing line** — a one-line footer: the score + the blocker counts
-     (`81 / 100 · 0 Critical · 2 High · 5 Medium`).
+     (`81 / 100 · 0 Critical · 2 High · 6 Medium` — the tdoc worked example's counts).
 
    **Finding-summary convention (the card's severity chips).** Replace the old hashtag
    meme tags with **severity-graded finding chips** drawn straight from `summary`:
@@ -803,7 +803,7 @@ one-line plain-English meaning.
    `Medium: N`; a scan with no findings shows none). The chips are **color-coded by
    severity** — Critical red (`🔴`), High orange (`🟠`), Medium yellow (`🟡`) on any surface
    that renders color; inside a drawn monospace box the color drops and the words carry
-   (`Critical: 0  High: 2  Medium: 5`, no emoji, per the container rules). This is a factual
+   (`Critical: 0  High: 2  Medium: 6`, no emoji, per the container rules). This is a factual
    severity roll-up, not a joke — the roast lives in the `verdict_quip` and TL;DR above it,
    the chips just tally what was found. The same `Critical/High/Medium` counts also form the
    standing line (f).
@@ -1164,10 +1164,11 @@ shareable without manual deployment.
 3. **Anything else** → NO hosted URL exists; the final line is the local-fallback line
    (honest URL rule below) — never print a link that 404s
 
-- **Same voice, same numbers.** The HTML report carries the **identical savage 假夸真损
-  voice**, the same **`verdict_handle`** codename in the ghfind "ELITE" position, and the
-  same **0–100 scores** (numbers only, no letters) as the markdown report. It is a mirror,
-  not a re-derivation.
+- **Same numbers, shared voice fields.** The hosted report reads the same stored data
+  as the markdown: the 0–100 scores, dims (with their `barb` lines), the mustfix cards,
+  and — when the renderer adopts them — the payload's `verdictHandle`/`quip`. Numbers are
+  never re-derived; voice surfaces are limited to the fields the payload actually ships
+  (TL;DR roast and hero prose remain markdown-only today).
 - **Accent = the deployed `/production-scan` visual.** Dark background `#040404`,
   warm-ivory body text, the **rainbow gradient used ONLY on the CTA button** (never on body
   text or headings), typography **Inter** (UI/prose) + **JetBrains Mono** (code / scores /
@@ -1204,9 +1205,9 @@ shareable without manual deployment.
   2. **Build the report id with the sanitization algorithm above** (lowercase → charset
      replace → collapse → strip → per-part truncation → compose with the date; the API
      regex is `^[a-z0-9][a-z0-9._-]{0,127}$`)
-  3. **Attempt to POST the report** to `<base>/api/reports` with retry logic:
-     - Try up to 3 times with exponential backoff (1s, 2s, 4s)
-     - Include timeout of 10 seconds per attempt
+  3. **Attempt to POST the report** to `<base>/api/reports` per the Step 7 submission
+     semantics — up to 3 delivery attempts (backoff 1s/2s/4s, 10s timeout each) **only for
+     network errors / timeouts / 5xx**; 429 stops immediately, 400 is never re-sent as-is
   4. On **201**, form the shareable URL `<base>/production-scan/r/<id>` and append it as
      the report's last line
   5. On any failure, apply the honest URL rule below (local-fallback line + cause)
