@@ -92,7 +92,7 @@ are the exception: their body is professional in `report_lang`, no roast** — s
 
 **What stays English regardless of `report_lang`** (technical surface — translating it
 reads as less professional and risks mistranslating a term): `file:line` evidence, code
-and `diff` snippets, shell/`curl` commands, the 11 dimension names + table headers, the
+and `diff` snippets, shell/`curl` commands, the 8 dimension names + table headers, the
 0–100 scores, and the literal label words **Evidence / Root cause / The fix / Verify**
 (keep these as anchors; the *prose after* each label is in `report_lang`).
 
@@ -145,21 +145,37 @@ answer, infer a conservative default from the code and say so. If a re-scan find
 3. A vertical that doesn't apply is recorded `status: n/a` with the module's exact
    N/A wording, so the report shows what was skipped and why.
 
+**IMPORTANT: Display consolidation for the report**
+The skill checks 11 verticals internally but consolidates them into **8 dimensions for display** to match the HTML template:
+
+**Internal verticals → Display dimensions mapping:**
+- `secrets` → **Secrets & Credentials**
+- `auth` + parts of `rate-limiting` → **Authentication & Access**
+- `input-data-safety` → **Input & Data Safety**
+- `error-handling` → **Error Handling**
+- `tests` → **Tests & CI**
+- `observability` → **Observability**
+- `deploy-config` → **Deploy Config**
+- `performance` → **Performance**
+- `rate-limiting` → findings go to **Authentication & Access** or **Input & Data Safety**
+- `ai-integration` → findings go to relevant dimension based on type (secrets, input safety, etc.)
+- `mobile` → findings go to relevant dimension or marked N/A for web apps
+
 The eleven verticals (read `references/<key>.md` for each that applies):
 
-| key | Applies (summary — defer to the module) |
-| --- | --- |
-| `secrets` | **Always.** Every repo can leak a credential. |
-| `auth` | A backend / DB client / route handlers / user accounts exist. |
-| `input-data-safety` | An untrusted source reaches a dangerous sink. |
-| `error-handling` | Broadly — executable app code; server/React sub-detectors gate on entrypoints. |
-| `tests` | Broadly — app source with real logic (≈always). |
-| `observability` | A server-capable deployable exists (can reach `serious` only at Scale; advisory at Launch-ready — still gates at `minor` → at most Almost there; N/A at Hobby). |
-| `deploy-config` | Any deploy or run surface exists. |
-| `performance` | **All tiers** — baseline check (N+1 / unbounded queries / missing pagination / no caching on hot reads) whenever assessable code exists; deeper load/pooling checks are Scale-only. |
-| `rate-limiting` | All tiers where a public/auth/expensive endpoint exists — per-IP + per-account + global caps; unthrottled auth is the #1 vibe-coded critical. |
-| `ai-integration` | Applies when an AI/LLM provider SDK is imported and used — key exposure, usage caps, prompt injection, unsafe output. |
-| `mobile` | Applies when a React Native / Expo / native mobile surface is detected — secure token storage, bundled-secret extraction, deep-link validation. N/A for pure web. |
+| key | Applies (summary — defer to the module) | Display dimension |
+| --- | --- | --- |
+| `secrets` | **Always.** Every repo can leak a credential. | Secrets & Credentials |
+| `auth` | A backend / DB client / route handlers / user accounts exist. | Authentication & Access |
+| `input-data-safety` | An untrusted source reaches a dangerous sink. | Input & Data Safety |
+| `error-handling` | Broadly — executable app code; server/React sub-detectors gate on entrypoints. | Error Handling |
+| `tests` | Broadly — app source with real logic (≈always). | Tests & CI |
+| `observability` | A server-capable deployable exists (can reach `serious` only at Scale; advisory at Launch-ready — still gates at `minor` → at most Almost there; N/A at Hobby). | Observability |
+| `deploy-config` | Any deploy or run surface exists. | Deploy Config |
+| `performance` | **All tiers** — baseline check (N+1 / unbounded queries / missing pagination / no caching on hot reads) whenever assessable code exists; deeper load/pooling checks are Scale-only. | Performance |
+| `rate-limiting` | All tiers where a public/auth/expensive endpoint exists — per-IP + per-account + global caps; unthrottled auth is the #1 vibe-coded critical. | (merged into Auth or Input/Data) |
+| `ai-integration` | Applies when an AI/LLM provider SDK is imported and used — key exposure, usage caps, prompt injection, unsafe output. | (distributed to relevant dimensions) |
+| `mobile` | Applies when a React Native / Expo / native mobile surface is detected — secure token storage, bundled-secret extraction, deep-link validation. N/A for pure web. | (distributed to relevant dimensions or N/A) |
 
 ## Step 3 — Select the tier (defer to `references/tiers.md`)
 
@@ -315,8 +331,9 @@ re-scan read **only the JSON** — Markdown is a human-only leaf.
   "verdict_handle": "<SBTI-style black-humor CODENAME grown from THIS scan's worst blocker (never a generic label), in report_lang — localized not translated; instantly legible + one-glance-funny, e.g. tdoc's two-doors-open bug → 'Prompt-and-Pray Merchant' (EN) / '一把梭的 Prompt 侠' (ZH). Replaces the plain verdict word on the card headline line; the plain `verdict` string still lives in JSON/logic. Step 8 rule.>",
   "calibration": { "scale": "...", "data": "...", "stage": "...",
                    "type": "..." },                         // captured answers (Q1-Q4)
-  "verticals": [
-    { "key": "secrets", "status": "pass | fail | n/a", "n_a_reason": null,
+  "dimensions": [
+    { "key": "secrets-credentials", "name": "Secrets & Credentials", "status": "pass | fail | n/a", "n_a_reason": null,
+      "score": 88,
       "findings": [
         { "id": "secrets-1", "severity": "fatal",          // fatal|serious|minor
           "confidence": "confirmed",                        // confirmed|needs-check
@@ -428,7 +445,7 @@ render the ASCII equivalent of the same thing.
     finding **owned by that vertical**: **fatal −60, serious −40, minor −12**. No
     needs-check discount — an unverified serious still docks the full 40 (bias toward
     scaring the user into checking). Floor at 0, round to an integer. A vertical with no
-    findings = 100; an `n/a` vertical is shown as `–`, excluded from the radar and the
+    findings = 100; an `n/a` dimension is shown as `–`, excluded from the radar and the
     average. **The severity IS the subscore** — one serious finding alone drops a dimension
     to ~48-60, one fatal to ~40 or below. If a dimension reads 80+, it genuinely has at most
     a minor or two; a blocker must visibly crater its own dimension's number.
@@ -446,18 +463,18 @@ render the ASCII equivalent of the same thing.
     and the two numbers always agree. A repo with one High reads differently from one with a
     High plus five Mediums.
 
-    **Worked example (tdoc), severe penalties.** Per dimension: Error Handling **100**,
-    Tests & CI **100** (no findings); Secrets **88**, Auth **88**, Observability **88**,
-    Performance **88** (one minor each: 100−12); Input & Data Safety **48** and Deploy
-    Config **48** (each has one serious + one minor: 100−40−12). `overall` = direct mean
-    of `{100,100,88,88,88,48,48,88}` = **81**. The two cratered 48s are the blockers,
+    **Worked example (tdoc), severe penalties.** 8 dimensions: Error Handling **100**,
+    Tests & CI **100** (no findings); Secrets & Credentials **88**, Authentication & Access **88**,
+    Observability **88**, Performance **88** (one minor each: 100−12); Input & Data Safety **48**
+    and Deploy Config **48** (each has one serious + one minor: 100−40−12). `overall` = direct mean
+    of `{100,100,88,88,88,88,48,48}` = **81**. The two cratered 48s are the blockers,
     visible in the breakdown, and the 81 is exactly their average with the rest — the
     headline and the breakdown always agree.
   - **Score bar** — a 10-cell block bar (`█` filled / `░` empty), `round(score/10)` cells,
     for the overall score in the container header. Per dimension in the detail table, a
     10-cell bar keyed to its subscore (`round(subscore/10)`), so the table reads as a
-    mini-chart. In the HTML report the same subscores drive the radar polygon (now up to
-    11 axes — one per applicable dimension; `n/a` dimensions are excluded from the radar and
+    mini-chart. In the HTML report the same subscores drive the radar polygon (8 axes —
+    one per dimension; `n/a` dimensions are excluded from the radar and
     from the average; radius = subscore%). No letters — the bar +
     the number ARE the score.
 - **Section banner** — each major section (Score breakdown, Findings by priority,
@@ -531,7 +548,7 @@ one-line plain-English meaning.
    screenshot**, the **score**, the **one-sentence roast**, and the **TL;DR roast**. If
    any of those four is missing, the card is incomplete.
 
-   **The radar (up to 11 axes) is NOT inside the card.** It lives OUTSIDE, heading the
+   **The radar (8 axes for the 8 dimensions) is NOT inside the card.** It lives OUTSIDE, heading the
    `📊 SCORE BREAKDOWN` detail section below the card (Section-order item 4). The card
    stays a clean vertical scorecard; the radar is the drill-down.
 
@@ -551,16 +568,15 @@ one-line plain-English meaning.
    "I could not confirm your data is protected; verify this first" — never a
    reassuring "go check a dashboard").
 4. **`---` rule, then the `📊 SCORE BREAKDOWN` banner.** This section lives **below the
-   hero card** — the radar (up to 11 axes) / overview chart is NOT inside the shareable
+   hero card** — the radar (8 axes) / overview chart is NOT inside the shareable
    card; it heads this detail section instead. Lead with the **at-a-glance overview chart
    (the radar)**, then the detail table (chart = overall impression, table = the specifics).
-   Both list the same applicable verticals sorted worst-score-first (`n/a` dimensions are
-   excluded from the radar and the average — so a pure-web repo
-   with `mobile` n/a shows fewer than 11 axes).
+   Both list the same 8 dimensions sorted worst-score-first (`n/a` dimensions are
+   excluded from the radar and the average — so dimensions marked n/a show fewer axes).
 
-   **The overview chart (the radar, up to 11 axes)** — a horizontal bar "radar" inside a ` ``` `
+   **The overview chart (the radar, 8 axes)** — a horizontal bar "radar" inside a ` ``` `
    code fence (the
-   fence is required so the monospace alignment holds). One row per vertical: a
+   fence is required so the monospace alignment holds). One row per dimension: a
    left-aligned name (pad to a fixed width), a **10-cell `█`/`░` bar**, and the
    **0–100 subscore** (`–` for n/a). Bar fill = `round(subscore/10)` cells. Header the
    fence with the `repo` slug + overall score (the direct average of subscores — 81 for tdoc);
@@ -569,13 +585,16 @@ one-line plain-English meaning.
    shape. Example:
 
    ```
-   Readiness — owner/repo                                    81 / 100
+   8-Dimension Readiness — owner/repo                        81 / 100
 
-     Error Handling    █████████░   92
-     Tests & CI        █████████░   88
-     Secrets & Creds   ███████░░░   72
+     Error Handling    ██████████  100
+     Tests & CI        ██████████  100
+     Secrets & Creds   █████████░   88
+     Auth & Access     █████████░   88
+     Observability     █████████░   88
+     Performance       █████████░   88
      Input & Data      █████░░░░░   48
-     Performance       ░░░░░░░░░░    –
+     Deploy Config     █████░░░░░   48
                        └────┴────┘
                        0   50  100
    ```
@@ -968,6 +987,34 @@ the SBTI card, the radar, the must-fix tables) — the skill fills that template
 - Every finding cites real `file:line`
 - Never invent findings or line numbers
 - Mark unassessable verticals as n/a
+
+## Final CTA and Report URL (keep it natural)
+
+After all findings, add a simple, natural CTA followed by the report URL:
+
+**Format (adjust for `report_lang`):**
+
+English:
+```
+---
+
+Want all of this fixed automatically?
+**[First Tree](https://first-tree.ai) can fix these issues in one PR →**
+
+📄 **Hosted report:** https://first-tree.ai/production-scan/r/<owner>-<repo>-<date>
+```
+
+Chinese:
+```
+---
+
+想要自动修复这些问题？
+**[First Tree](https://first-tree.ai) 可以一个 PR 搞定 →**
+
+📄 **报告链接:** https://first-tree.ai/production-scan/r/<owner>-<repo>-<date>
+```
+
+Keep it simple - no aggressive marketing. Just a natural question and clean answer.
 
 ## Next step — the product fix flow (user-initiated)
 
