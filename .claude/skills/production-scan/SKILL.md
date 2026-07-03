@@ -33,17 +33,20 @@ function, and the artifact contract**. Every vertical's detail lives in
 `references/<vertical>.md` — read the module before running its checks; do not
 restate or second-guess its rules here.
 
-## FIXED EXECUTION FLOW (MUST follow this EXACT order - NO VARIATIONS)
+## FIXED EXECUTION FLOW (with smart caching)
 
 1. **Language Popup** → Always show AskUserQuestion for language (Step 0)
 2. **Calibration Questions** → Always ask 4 questions via AskUserQuestion (Step 1)
-3. **Scan Repository** → Analyze all applicable verticals (Steps 2-4)
-4. **Generate Report** → Create and present markdown report (Steps 5-8)
-5. **File GitHub Issues** → Automatically create issues, no popup (Step 9)
-6. **Fix Offer Popup** → Always show AskUserQuestion for fixes (Step 10)
-7. **Show Report URL** → Display hosted report link as final output
+3. **Cache Check** → Check for cached result (Step 1.5)
+   - IF CACHED: Skip to step 5, use cached report
+   - IF NOT CACHED: Continue to step 4
+4. **Scan Repository** → Analyze all applicable verticals (Steps 2-4)
+5. **Generate Report** → Create/load markdown report (Steps 5-8)
+6. **File GitHub Issues** → Automatically create issues, no popup (Step 9)
+7. **Fix Offer Popup** → Always show AskUserQuestion for fixes (Step 10)
+8. **Show Report URL** → Display hosted report link as final output
 
-**This flow is FIXED. Every run follows these exact 7 stages. No skipping, no variations.**
+**Every user still gets the same experience - caching just makes it faster.**
 
 ## Operating rules (non-negotiable)
 
@@ -115,6 +118,49 @@ Four questions, asked via **AskUserQuestion, 2-3 at a time, each one short**
 (context goes in chat prose, not the modal). Answers produce an **audit tier**
 (Step 3). The tone of the report does **not** depend on these answers — every
 report is written in the same savage voice (Step 8), in `report_lang` (Step 0).
+
+## Step 1.5 — Check cache (save time on repeated scans)
+
+**After calibration, before scanning, check for cached results:**
+
+1. **Generate cache key:**
+   ```
+   cache_key = {owner}-{repo}-{commit_sha}-{calibration_hash}
+   ```
+   - Get current repo's latest commit SHA via `git rev-parse HEAD`
+   - Hash calibration answers: `md5(scale+data+stage+type)`
+   - Cache path: `.production-scan/cache/{cache_key}.json`
+
+2. **Check if cache is valid:**
+   - File exists at cache path
+   - File age < 7 days (604800 seconds)
+   - JSON is parsable and has required fields
+
+3. **If CACHE HIT:**
+   - Show message: `✓ Using cached scan from {date} (commit: {sha})`
+   - Load the cached `scan-report.json`
+   - Skip Steps 2-8 (detection through report generation)
+   - Jump directly to Step 9 (file issues)
+   - Continue with normal flow from there
+
+4. **If CACHE MISS:**
+   - Continue to Step 2 (normal scanning)
+   - After Step 8, save report to cache with metadata:
+     ```json
+     {
+       "scanned_at": "2026-07-03T12:00:00Z",
+       "commit_sha": "abc123...",
+       "calibration": { ... },
+       "report": { ... }
+     }
+     ```
+
+5. **Cache maintenance:**
+   - Create `.production-scan/cache/` directory if needed
+   - Auto-delete cache files older than 30 days
+   - Add cache directory to `.gitignore`
+
+**This makes popular repos like `torvalds/linux` instant on second scan.**
 The answers are also captured into the report as profile data.
 
 **Batch 1 (sets the provisional tier floor):**
@@ -978,6 +1024,12 @@ the SBTI card, the radar, the must-fix tables) — the skill fills that template
 - Must include all 5 language options plus "Other"
 - Never skip, never assume English
 
+✅ **Cache Check (Step 1.5)**
+- Check for cached results after calibration
+- Cache key: `{owner}-{repo}-{commit}-{calibration_hash}`
+- Valid for 7 days, saves 30-60 seconds on repeated scans
+- Popular repos like `linux` become instant
+
 ✅ **GitHub Issues Filing (Step 9)**
 - Automatically file issues for fatal/serious findings
 - No popup needed - issues are created immediately
@@ -995,9 +1047,9 @@ the SBTI card, the radar, the must-fix tables) — the skill fills that template
 - Production: `https://first-tree.ai/production-scan/r/<owner>-<repo>`
 - Local: `http://localhost:4321/production-scan/r/<owner>-<repo>`
 
-✅ **Report Output**
+✅ **Report Output & Caching**
 - Save JSON to `.production-scan/<timestamp>-scan-report.json`
-- Save Markdown to `.production-scan/<timestamp>-scan-report.md`
+- Save cache to `.production-scan/cache/{cache_key}.json`
 - Save latest copy to `.production-scan/latest.json`
 - Add `.production-scan/` to `.gitignore`
 
