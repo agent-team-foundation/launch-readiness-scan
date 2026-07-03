@@ -31,14 +31,21 @@ Per-step "cannot inspect" wording:
 ## 2. What to look for
 
 **GLOBAL TRANSCRIPT RULE — applies to EVERY command in this module:** never print a matched
-line raw. Everything you run lands in the agent transcript, so every detection grep uses the
-one canonical redacting form (`-o` emits only the match, `sed` truncates to a 12-char
-fingerprint = prefix + a few key-specific chars):
+line raw. Everything you run lands in the agent transcript, so every detection command uses
+a **fail-closed** redacting form — if the structured truncation doesn't match (odd filename,
+odd spacing), the fallback branch hard-truncates the whole record rather than passing it
+through:
 ```bash
-grep -rnoE '<rule regex>' . | sed -E 's/^([^:]+:[0-9]+:.{12}).*/\1…/'
+# ERE rules (regex contains no "(?"):
+grep -rnoE '<rule regex>' . | sed -E -e 's/^([^:]+:[0-9]+:.{16}).*/\1…/' -e t -e 's/^(.{16}).*/\1…/'
+# PCRE rules (regex contains "(?" — grep -E cannot run them; macOS grep has no -P):
+find . -type f -not -path './.git/*' | xargs perl -nle 'if (/<rule regex>/) { print "$ARGV:$.:" . substr($&,0,16) . "…" } close ARGV if eof' 2>/dev/null
 ```
-Never `grep -rn` (prints the whole line, secret included), never `cat`/read a matched file
-raw, never paste a matched value into any later command as a literal.
+Notes: fingerprints are the first **16 chars** of the match; two same-prefix keys can still
+collide — dedupe is advisory, the `path:line` anchor is a finding's identity. The rule
+tables Markdown-escape pipes (`\|`) — unescape to `|` before running. Never `grep -rn`
+(prints the whole line, secret included), never `cat`/read a matched file raw, never paste
+a matched value into any later command as a literal.
 
 Mirror gitleaks correctly: there is **no global keyword pre-pass**. Prefix anchors run against ALL
 non-excluded files; the keyword filter is per-rule and gates only the generic entropy path.
@@ -87,14 +94,23 @@ template literals, and `"""…"""` too). Then gate the value:
 Compute entropy deterministically (do not eyeball). **Feed the value on stdin —
 NEVER as a command-line argument** (argv lands verbatim in the shell transcript,
 process listings, and shell history; stdin via a pipe from the file does not).
-Anchor by the candidate's line number (from the redacted detection pass), strip
-name/assignment/quotes, pipe the bare value in:
+Anchor by the candidate's line number (from the redacted detection pass); perl
+extracts every candidate VALUE on that line via the Stage-2 capture group (so a
+line with several assignments evaluates each value, not the first one twice);
+python prints, per value, only the **entropy number + a placeholder flag** — the
+stopword/placeholder check runs here, on the full value, in the pipe, unprinted:
 ```bash
-sed -n '<line>p' <file> | sed -E 's/^[^=:]*[:=][[:space:]]*//; s/^["'"'"']//; s/["'"'"'].*$//' | python3 -c 'import sys,math,collections as c;s=sys.stdin.read().strip();n=len(s) or 1;\
-print(round(-sum((v/n)*math.log2(v/n) for v in c.Counter(s).values()),2))'
+sed -n '<line>p' <file> | perl -nle 'while (/(?i)(api[_-]?key|secret|token|password|passwd|pwd|auth|credential)\s*[:=]\s*['"'"'"]?([^'"'"'"\s]{8,})/g) { print $2 }' | python3 -c '
+import sys,math,collections as c,re
+for s in sys.stdin.read().split():
+    n=len(s) or 1
+    e=round(-sum((v/n)*math.log2(v/n) for v in c.Counter(s).values()),2)
+    ph=bool(re.search(r"example|test|sample|your_|changeme|dummy|xxxxx|placeholder|localhost",s,re.I))
+    print(e, "placeholder" if ph else "candidate")'
 ```
-(The value flows file → pipe → python; it never appears as a literal in any
-command and is never echoed — python prints only the entropy number.)
+YAML **block scalars** (`key: |`): the value lives on the following lines — anchor
+the first content line of the block, not the `|` marker line. (The values flow
+file → pipe → python; they never appear as literals and are never echoed.)
 - Keep if entropy is in a token-shaped range (~≥3.5) AND it is not a UUID, a standard hex hash
   (32/40/64), a stopword/placeholder, or ordinary prose/identifier.
 - **Non-entropy password path:** a short low-diversity value on a `password|passwd|pwd` name
@@ -111,8 +127,10 @@ command and is never echoed — python prints only the entropy number.)
 
 Decode is bounded (see "Decode bounds"). JWT payload is the one mandatory decode.
 - `sb_secret_` → service-equivalent, **provable-fatal, no decode**.
-- Legacy JWT (`eyJ…`): `base64 -d` the payload, read `role`. `service_role` = high; `anon` →
-  Stage 4. Decoding proves shape/intent, NOT signature validity/expiry/project binding → live
+- Legacy JWT (`eyJ…`): decode **bounded — print the role claim only, never the payload**:
+  `printf '%s' '<token>' | cut -d. -f2 | base64 -d 2>/dev/null | python3 -c 'import sys,json;print(json.load(sys.stdin).get("role","<none>"))'`
+  (the token reaches the pipe from the redacted detection anchor's line via `sed -n '<line>p' | grep -oE 'eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+'` — never pasted as a literal).
+  `service_role` = high; `anon` → Stage 4. Decoding proves shape/intent, NOT signature validity/expiry/project binding → live
   validity stays `needs-check`.
 - Firebase Admin SDK JSON: `"type":"service_account"` **and** `"private_key"` → exposed server
   admin material (report exposure; do NOT claim full breach — IAM may restrict). ≠ Firebase web
@@ -145,7 +163,8 @@ not duplicate it.
   running the Stage 1/2 detector greps against that file **in the canonical redacting form**
   (§2 global rule) — NEVER `cat`/read the file raw; its whole point is that it is full of
   secrets. Severity derives from contents (live key inside = high; placeholder-only = minor —
-  the placeholder check runs on the 12-char fingerprint + the variable name, which suffices).
+  the placeholder check runs **inside the Stage-2 entropy pipe**, which sees the full value
+  in memory and prints only `entropy placeholder|candidate`).
   Cite the offending line number, not file presence.
 - `.gitignore` hygiene: `git check-ignore .env`. `.env*` not ignored but nothing tracked =
   preventive hygiene (`minor`), never fatal.
@@ -153,18 +172,25 @@ not duplicate it.
 ### Stage 6 — git-history scan (separate pass; redact)
 
 Apply the SAME detectors to history, not a per-prefix pickaxe — and **never let raw diff
-output into the transcript**. The redaction is the pipeline itself (grep emits only truncated
-fingerprints, never whole lines). Run BOTH families:
+output into the transcript**. The redaction is the pipeline itself, and every sed is
+**fail-closed** (unmatched records hard-truncate instead of passing through). Run BOTH
+families:
 ```bash
-# family 1 — Stage-1 provider prefixes (12-char fingerprint = prefix + key-specific chars,
-# so distinct keys stay distinct under sort -u):
-git log -p --all --full-history | grep -oE '<Stage-1 prefix regex>' | sed -E 's/^(.{12}).*/\1…/' | sort -u
-# family 2 — Stage-2 generic name=value assignments (fingerprint = name + first 4 value chars;
-# entropy-gating history hits is impossible without the raw value, so tag them needs-check):
-git log -p --all --full-history | grep -oiE '(api[_-]?key|secret|token|password|passwd|pwd|auth|credential)[[:space:]]*[:=][[:space:]]*['"'"'"]?[^'"'"'"[:space:]]{8,}' | sed -E 's/^(.{0,24}[:=][[:space:]]*['"'"'"]?.{4}).*/\1…/' | sort -u
-# which commits (safe: only the 12-char fingerprint enters argv):
-git log --all --full-history -S '<12-char fingerprint, no …>' --format='%h %ad %s' --date=short -- .
+# family 1 — Stage-1 provider prefixes. Fingerprint = first 16 chars + total length,
+# so same-prefix keys of different lengths stay distinct; same-prefix same-length keys
+# CAN collide — dedupe is advisory, treat each fingerprint as "≥1 exposure":
+git log -p --all --full-history | grep -oE '<Stage-1 prefix regex>' | awk '{ print substr($0,1,16) "…len" length($0) }' | sort -u
+# family 2 — Stage-2 generic name=value assignments (fingerprint = name + first 4 value
+# chars; length varies with the name — it is a locator, not an identity; entropy-gating
+# history hits is impossible without the raw value, so tag them needs-check):
+git log -p --all --full-history | grep -oiE '(api[_-]?key|secret|token|password|passwd|pwd|auth|credential)[[:space:]]*[:=][[:space:]]*['"'"'"]?[^'"'"'"[:space:]]{8,}' | sed -E -e 's/^(.{0,40}[:=][[:space:]]*['"'"'"]?.{4}).*/\1…/' -e t -e 's/^(.{16}).*/\1…/' | sort -u
+# which commits (safe: only the 16-char fingerprint enters argv; %s is OMITTED —
+# commit subjects can themselves contain secrets):
+git log --all --full-history -S '<16-char fingerprint, no …/len suffix>' --format='%h %ad' --date=short -- .
 ```
+Rotation caveat: `-S` counts occurrence changes — a same-fingerprint rotation
+(old key removed + new same-prefix key added in one commit) can escape `-S`;
+the family-1 `sort -u` list is the authoritative exposure inventory.
   **No `| head`** (truncates before the matching commit). Belt-and-suspenders:
   the same two pipelines over `git log -p --all --full-history -- '.env*'`.
 - These pipelines ARE the "local redacting scan" — full diff hunks must never be printed.
