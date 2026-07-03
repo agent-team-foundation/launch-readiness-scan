@@ -38,7 +38,7 @@ restate or second-guess its rules here.
 1. **Language Popup** → Always show AskUserQuestion for language (Step 0)
 2. **Calibration Questions** → Always ask 4 questions via AskUserQuestion (Step 1)
 3. **Cache Check** → Check for cached result (Step 1.5)
-   - IF CACHED: Skip to step 5, use cached report
+   - IF CACHED: unwrap + render the cached report to the user, then continue from Step 9
    - IF NOT CACHED: Continue to step 4
 4. **Scan Repository** → Analyze all applicable verticals (Steps 2-4)
 5. **Generate Report** → Create/load markdown report (Steps 5-8)
@@ -120,44 +120,58 @@ report is written in the same savage voice (Step 8), in `report_lang` (Step 0).
 
 ## Step 1.5 — Check cache (save time on repeated scans)
 
-**After calibration, before scanning, check for cached results:**
+**Runs AFTER Step 2.0 (repo-root anchor) + Step 2.1 (scan_depth), because the key
+needs both — but BEFORE the expensive Step 4 detection.** The whole point is to
+serve a cached report only when it would be byte-identical to a fresh scan, so the
+key fingerprints the **working tree the scan actually reads**, not just the commit.
 
-1. **Generate cache key:**
+1. **Generate the cache key — SINGLE definition (this one; the checklist mirrors it):**
+   ```bash
+   # worktree fingerprint: HEAD + uncommitted tracked diff + untracked file contents.
+   # This is what makes fix→re-scan correct: edit a file (even uncommitted) and the
+   # fingerprint changes, so the stale pre-fix report is NOT served.
+   WT=$( { git rev-parse HEAD 2>/dev/null || echo NO_GIT;
+           git diff HEAD 2>/dev/null;
+           git ls-files --others --exclude-standard 2>/dev/null | while IFS= read -r f; do
+             printf '%s\0' "$f"; git hash-object "$f" 2>/dev/null; done;
+         } | shasum -a 256 | cut -c1-16 )
+   CALIB=$(printf '%s' "<scale>|<data>|<stage>|<type>|<report_lang>" | shasum -a 256 | cut -c1-8)
+   cache_key="${owner}-${repo}-${WT}-${CALIB}-${scan_depth}"
    ```
-   cache_key = {owner}-{repo}-{commit_sha}-{calibration_hash}
-   ```
-   - Get current repo's latest commit SHA via `git rev-parse HEAD`
-   - Hash calibration answers: `md5(scale+data+stage+type)`
+   - The key includes **`report_lang`** (a zh user must not hit an en cache) and
+     **`scan_depth`** (a SHALLOW cache must not serve a DEEP request). Both are known
+     by the time this runs (Step 0 + Step 2.1).
+   - Non-git dirs: `git rev-parse` fails → `NO_GIT` + the diff/untracked parts are
+     empty, so the fingerprint is stable but coarse; caching still works, keyed on
+     the untracked-content hash only. (Acceptable — non-git scans are rare.)
    - Cache path: `.production-scan/cache/{cache_key}.json`
 
 2. **Check if cache is valid:**
-   - File exists at cache path
-   - File age < 7 days (604800 seconds)
-   - JSON is parsable and has required fields
+   - File exists at cache path AND age < 7 days AND JSON parses with required fields.
 
 3. **If CACHE HIT:**
-   - Show message: `✓ Using cached scan from {date} (commit: {sha})`
-   - Load the cached `scan-report.json`
-   - Skip Steps 2-8 (detection through report generation)
-   - Jump directly to Step 9 (file issues)
-   - Continue with normal flow from there
+   - Show `✓ Using cached scan from {date}` and load the cached wrapper.
+   - **Unwrap it:** the cached file is `{ "scanned_at", "cache_key", "report": {…} }`
+     — the usable `scan-report.json` is the **`report`** field, not the whole file.
+   - Skip Steps 2.4–8 (detection through report generation).
+   - **You STILL render the report to the user** (print the markdown, Step 8 output)
+     and then continue the normal flow (Step 9 onward). A cache hit must never mean
+     the user sees issues filed but never sees the report.
 
 4. **If CACHE MISS:**
-   - Continue to Step 2 (normal scanning)
-   - After Step 8, save report to cache with metadata:
+   - Continue to Step 2.4 (normal scanning).
+   - After Step 8, save the wrapper to the cache path:
      ```json
      {
-       "scanned_at": "2026-07-03T12:00:00Z",
-       "commit_sha": "abc123...",
-       "calibration": { ... },
-       "report": { ... }
+       "scanned_at": "<ISO-8601>",
+       "cache_key": "<the key above>",
+       "report": { /* the full scan-report.json */ }
      }
      ```
 
 5. **Cache maintenance:**
-   - Create `.production-scan/cache/` directory if needed
-   - Auto-delete cache files older than 30 days
-   - Add cache directory to `.gitignore`
+   - Create `.production-scan/cache/` if needed; `.production-scan/` is already gitignored.
+   - Delete cache files older than 7 days (matches the validity window).
 
 **This makes a typical multi-thousand-file repo instant on second scan.**
 (Repos over the 50,000-source-file hard abort never get a first scan, so
@@ -1238,10 +1252,12 @@ shareable without manual deployment.
 - Never skip, never assume English
 
 ✅ **Cache Check (Step 1.5)**
-- Check for cached results after calibration
-- Cache key: `{owner}-{repo}-{commit}-{calibration_hash}-{scan_depth}`
-- Valid for 7 days, saves 30-60 seconds on repeated scans
-- Scan depth included in key to cache different depth results separately
+- Runs after scan_depth is known (Step 2.1), before Step 4 detection
+- Cache key: `{owner}-{repo}-{worktree_fingerprint}-{calibration_hash}-{scan_depth}`
+  where worktree_fingerprint = shasum(HEAD + `git diff HEAD` + untracked file contents)
+- Includes report_lang in the calibration hash and scan_depth in the key
+- On hit: unwrap the `report` field, RENDER it to the user, then continue from Step 9
+- Valid for 7 days; a fix→re-scan (even uncommitted edits) changes the fingerprint → no stale hit
 
 ✅ **GitHub Issues Filing (Step 9)**
 - Automatically file issues for fatal/serious findings
