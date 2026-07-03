@@ -287,14 +287,14 @@ ceiling, bound `max_tokens`, AND set a hard cap in the provider dashboard.
 
 Cite the concrete signal in the pinned shape `"<path>:<line> — <desc>"` + the `confidence` flag.
 **Never paste a raw key value** (truncate to prefix + `…`). Exactly **one `confidence` per finding**
-(SKILL.md Step 5): `confirmed` for A/B1/C3/D1/E1–E3; `needs-check` for B2/C1/C2/D2/D3/F1–F3.
+(SKILL.md Step 4): `confirmed` for A/B1/C3/D1/E1–E3; `needs-check` for B2/C1/C2/D2/D3/F1–F3.
 
 **Absence / out-of-repo evidence uses a deterministic sentinel, never pathless free text** — C1/C2
 anchor to the protected model call site with the absence + searched scope in the description; a fact
 verifiable only off-repo uses `repo:0 — out-of-repo verification required: <what to check>`. One
 anchor per model call site so re-runs match.
 
-**Deterministic `id` + canonical `rule` (SKILL.md Step 5).**
+**Deterministic `id` + canonical `rule` (SKILL.md Step 4).**
 `id = "ai-integration-<check>-<normalized-anchor>"` (anchor = evidence `path:line`, non-alphanumerics
 → `_`, e.g. `ai-integration-b1-chat_tsx_4`, `ai-integration-c1-repo_0`). The `rule` is the exact
 canonical one-liner below — same type ⇒ byte-identical `rule` across runs:

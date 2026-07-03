@@ -6,8 +6,7 @@ provable vs. inferred"): only statically-`provable` findings may be `fatal`; run
 device-dependent risks are `needs-check`, capped at `serious`.
 
 Evidence string is the pinned schema verbatim: `"<path>:<line> — <one-line description>"` plus a
-`confidence: confirmed | needs-check` flag. Output target: `scan-report.json` verticals entry
-`{ "key": "mobile", ... }`. Findings object is **closed** (`id / severity / confidence / evidence /
+`confidence: confirmed | needs-check` flag. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table). Findings object is **closed** (`id / severity / confidence / evidence /
 rule / fix` only) — no separate "explanation" field; the "why it matters" goes in `evidence`, the
 copy-pasteable remediation in `fix`, both at the Q5 comm level.
 

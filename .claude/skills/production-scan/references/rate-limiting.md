@@ -8,8 +8,7 @@ limiter may live in Cloudflare/Vercel/nginx config outside the repo. The one thi
 limiter counter stored in a **world-writable datastore** — those are `provable` and may reach `fatal`.
 
 Evidence string is the pinned schema verbatim: `"<path>:<line> — <one-line description>"` plus a
-`confidence: confirmed | needs-check` flag. Output target: `scan-report.json` verticals entry
-`{ "key": "rate-limiting", ... }`.
+`confidence: confirmed | needs-check` flag. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table).
 
 **This is the #1 vibe-coded miss.** AI assistants scaffold auth/OTP/AI-proxy/signup handlers and
 almost never wire a limiter — the tdoc case (a GitHub Device Flow proxy with **zero** throttle) is the
@@ -248,7 +247,7 @@ flag. **Absence-of-a-limiter has no offending line** — anchor to the *endpoint
 to a limiter that isn't there, and put the absence + the searched scope in the description. One anchor
 per route so re-runs are deterministic.
 
-**Deterministic `id` + canonical `rule` (SKILL.md Step 5).** `id =
+**Deterministic `id` + canonical `rule` (SKILL.md Step 4).** `id =
 "rate-limiting-<check>-<normalized-anchor>"` (anchor = evidence `path:line`, non-alphanumerics → `_`,
 e.g. `rate-limiting-r1-app_api_auth_device_start_route_ts_3`, `rate-limiting-r10-repo_0`). The `rule`
 is the exact canonical one-liner for the finding type — same type ⇒ byte-identical `rule` across runs:
