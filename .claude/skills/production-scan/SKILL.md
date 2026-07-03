@@ -521,12 +521,12 @@ re-scans don't clobber):
    | `repo` / `owner` | repo slug / owner | strings ≤200 |
    | `scanDate` | date part of `scanned_at` | string ≤40 |
    | `score` | top-level overall `score` | number 0–100 |
-   | `dims` | one per **8 display dimensions** (schema order): `{name, sub, status}` — `sub` = the dimension `score` (`null` when n/a); `status` = the dimension's **savage one-line barb** from the detail table (n/a dims: `N/A — <short reason>`) — NEVER the literal words pass/fail | 1–12 entries, each `name` non-empty ≤100; **≥1 numeric `sub`**; `status` non-empty ≤120 |
+   | `dims` | one per **8 display dimensions** (schema order): `{name, sub, status}` — `sub` = the dimension `score` (`null` when n/a); `status` = the dimension's stored **`barb`** field — NEVER the literal words pass/fail | 1–12 entries, each `name` non-empty ≤100; **≥1 numeric `sub`**; `status` non-empty ≤120 |
    | `tally` | `{crit: summary.fatal, high: summary.serious, med: summary.minor, na: summary.n_a}` | 4 non-negative numbers |
-   | `mustfix` | copied verbatim from the JSON's top-level `mustfix[]` (one entry per finding, every severity; `tag`: fatal→`Critical`, serious→`High`, minor→`Medium`) | ≤100 entries; tag exactly one of the three; **all 7 strings non-empty, ≤4000 each** |
+   | `mustfix` | copied verbatim from the JSON's top-level `mustfix[]` (one entry per finding, every severity; `tag`: fatal→`Critical`, serious→`High`, minor→`Medium`). **>100 findings:** keep the first 100 in severity order (Critical, then High, then Medium; ties by dimension schema order) and add a one-line truncation note to the markdown | ≤100 entries; tag exactly one of the three; **all 7 strings non-empty, ≤4000 each** |
    | `markdown` *(optional)* | the full markdown report | string ≤**200,000 chars** AND total payload ≤**256KB** — drop `markdown` first if either is exceeded |
    | `calibration` / `scanDepth` *(optional)* | `calibration` / `scan_depth` | scanDepth ∈ DEEP\|SHALLOW\|MINIMAL |
-   | `verdictHandle` / `quip` *(optional)* | `verdict_handle` / `verdict_quip` | free strings ≤500 — stored with the report so the hosted page can adopt the scan's own voice (renderer support tracked website-side) |
+   | `verdictHandle` / `quip` *(optional)* | `verdict_handle` / `verdict_quip` | stored verbatim by the API (no validator rule; keep ≤500 as skill-side discipline) — lets the hosted page adopt the scan's own voice (renderer support tracked website-side) |
 
    ```bash
    curl -X POST <base>/api/reports -H "Content-Type: application/json" -d @.production-scan/api-payload.json
@@ -570,6 +570,7 @@ re-scan read **only the JSON** — Markdown is a human-only leaf.
   "dimensions": [
     { "key": "secrets-credentials", "name": "Secrets & Credentials", "status": "pass | fail | n/a", "n_a_reason": null,
       "score": 88,
+      "barb": "<the ≤120-char savage one-liner for this dimension (detail-table STATUS text); n/a dims: 'N/A — <short reason>'>",
       "findings": [
         { "id": "secrets-stage1-src_db_ts_12", "severity": "fatal",  // fatal|serious|minor; id = <vertical>-<check>-<normalized-anchor> (Step 4 id spec)
           "confidence": "confirmed",                        // confirmed|needs-check
@@ -588,7 +589,7 @@ re-scan read **only the JSON** — Markdown is a human-only leaf.
 
 **The schema is closed.** A `findings[]` object has exactly these six fields
 (`id / severity / confidence / evidence / rule / fix`) and a dimension entry has exactly
-(`key / name / status / n_a_reason / score / findings`) — `score` is the 0–100 subscore
+(`key / name / status / n_a_reason / score / barb / findings`) — `score` is the 0–100 subscore
 (`null` when `status` is `n/a`), computed by the Step 8 penalty arithmetic, stored so the
 markdown, the HTML, and the API payload all read the SAME numbers and never re-derive
 them. **No module may add a field** — no
@@ -1158,10 +1159,10 @@ a **shareable URL on first-tree.ai**. The report is now **dynamically rendered**
 shareable without manual deployment.
 
 **URL generation:**
-1. **Try API first**: POST report to `https://first-tree.ai/api/reports`
-2. **If API succeeds**: Use the returned URL (e.g., `https://first-tree.ai/production-scan/r/{id}`)
-3. **If API fails**: Fall back to static URL pattern based on environment
-4. **Always show URL**: Display the shareable link as the last line of the report
+1. **Try API first**: POST the payload (Step 7 item 4) to `<base>/api/reports`
+2. **201** → the returned URL is the final line of the report
+3. **Anything else** → NO hosted URL exists; the final line is the local-fallback line
+   (honest URL rule below) — never print a link that 404s
 
 - **Same voice, same numbers.** The HTML report carries the **identical savage 假夸真损
   voice**, the same **`verdict_handle`** codename in the ghfind "ELITE" position, and the
@@ -1183,8 +1184,7 @@ shareable without manual deployment.
   3. **Default to localhost for local development** — If not in First Tree and no env var,
      use `http://localhost:4321/production-scan/r/<id>` for local testing.
 
-  **The URL must ALWAYS be generated and shown** — This is production-critical. The final report
-  MUST include the hosted report URL. Detection priority:
+  **Base-URL detection priority (used when composing the POST target and, on 201, the link):**
   - **First Tree environment → `https://first-tree.ai`** (production, shareable)
   - **`FIRST_TREE_BASE_URL` env var → use that value** (custom deployment)
   - **Fallback → `http://localhost:4321`** (local development)
@@ -1253,9 +1253,9 @@ shareable without manual deployment.
 - This is THE conversion point - never skip
 
 ✅ **HTML Report URL (Step 9.5)**
-- MUST always generate and show the hosted report URL
-- Auto-detect environment (First Tree → production URL, else → localhost)
-- URL must be the last line of the report
+- POST once (≤3 delivery attempts); 201 → hosted URL is the last line
+- Any failure → local-fallback line + cause (honest URL rule; no dead links)
+- Auto-detect base (First Tree → production, FIRST_TREE_BASE_URL, else localhost)
 - Production: `https://first-tree.ai/production-scan/r/<owner>-<repo>-<yyyymmdd>`
 - Local: `http://localhost:4321/production-scan/r/<owner>-<repo>-<yyyymmdd>`
 
@@ -1295,9 +1295,11 @@ For Chinese (`report_lang` = "中文"):
 
 ## Final Report URL
 
-After the fix popup, always show the hosted report URL as the last line:
+After the fix popup, repeat the report's final line — whichever the honest URL rule
+produced:
 
-`📄 **Hosted report:** https://first-tree.ai/production-scan/r/<owner>-<repo>-<date>`
+`📄 **Hosted report:** <base>/production-scan/r/<owner>-<repo>-<yyyymmdd>` (POST returned 201)
+`📄 **Report saved locally:** .production-scan/<id>.html` (POST failed)
 
 ## Next step — the product fix flow (user-initiated)
 
