@@ -129,21 +129,29 @@ fresh scan, so the key fingerprints the **exact files the scan reads**, git or n
 
 1. **Generate the cache key — SINGLE definition (this one; the checklist mirrors it):**
    ```bash
-   # Content fingerprint of every file the scan actually reads. The scan's module
-   # greps sweep the on-disk tree (Step 2.2), so the fingerprint covers the SAME
-   # on-disk set — Step 2.1's $WORK/full_list.txt PLUS untracked files (a git repo's
-   # ls-files lists only tracked files, but the greps still read untracked ones).
-   # Any content change to any scanned file — committed, uncommitted, staged,
-   # pre-first-commit, non-git, untracked, or odd-named — changes the key and misses
-   # the stale pre-fix report. This is what makes fix→re-scan correct.
-   {
-     cat "$WORK/full_list.txt"                              # Step 2.1's set (tracked / found)
-     git ls-files --others --exclude-standard 2>/dev/null   # + untracked (empty in non-git; the find branch already lists them)
-   } | LC_ALL=C sort -u > "$WORK/fp_list.txt"
-   WT=$( while IFS= read -r f; do
-           printf '%s\0' "$f"                      # path, NUL-framed (no quoting/collision)
-           if [ -f "$f" ]; then shasum -a 256 "$f" | cut -d' ' -f1; else echo ABSENT; fi
-         done < "$WORK/fp_list.txt" | shasum -a 256 | cut -c1-16 )
+   # Content fingerprint of every file the scan actually reads. The module greps
+   # sweep the on-disk tree (Step 2.2), so the fingerprint covers that SAME set:
+   # tracked + untracked files (git ls-files lists only tracked; the greps read
+   # untracked too), vendored dirs pruned. Any content change to any scanned file —
+   # committed, uncommitted, staged, pre-first-commit, non-git, untracked, or
+   # odd-named — changes the key and misses the stale pre-fix report. NUL-delimited
+   # end to end so a newline in a filename can't split a record (git without -z
+   # quotes such paths; the greps read them, so the key must see them too).
+   WT=$( {
+     if git rev-parse --git-dir >/dev/null 2>&1; then
+       git ls-files -z                              # tracked
+       git ls-files --others --exclude-standard -z  # + untracked (greps read these)
+     else
+       find . \( -name .git -o -name node_modules -o -name vendor -o -name dist \
+         -o -name build -o -name out -o -name .next -o -name target -o -name __pycache__ \
+         -o -name .venv -o -name venv -o -name site-packages -o -name Pods \
+         -o -name coverage -o -name .terraform -o -name .tox -o -name .gradle \) -prune \
+         -o -type f -print0
+     fi
+   } | LC_ALL=C sort -z -u | while IFS= read -r -d '' f; do
+         printf '%s\0' "$f"                          # path, NUL-framed
+         if [ -f "$f" ]; then shasum -a 256 "$f" | cut -d' ' -f1; else echo ABSENT; fi
+       done | shasum -a 256 | cut -c1-16 )
    CALIB=$(printf '%s' "<scale>|<data>|<stage>|<type>|<report_lang>" | shasum -a 256 | cut -c1-8)
    cache_key="${owner}-${repo}-${WT}-${CALIB}-${scan_depth}"
    ```
