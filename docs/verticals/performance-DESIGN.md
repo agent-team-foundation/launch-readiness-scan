@@ -4,9 +4,13 @@ Key: `performance` · Module file: `references/performance.md`
 Status: REVISED (reviews folded) · Date: 2026-06-26
 
 Scope (locked): N+1 queries, no caching, unindexed foreign keys, unbounded queries (including
-column over-fetch and deep-offset pagination). **Applies ONLY at Scale tier** (thousands+ users /
-charging / already live at size). **Explicitly skipped for Hobby and Launch-ready** — emits
-nothing, not even advisory.
+column over-fetch and deep-offset pagination).
+
+> **CHANGED 2026-07 (defer to `references/performance.md` + SKILL.md):** the shipped module runs a
+> **baseline check at EVERY tier** — N+1 / unbounded queries / missing pagination / no caching on
+> hot reads whenever assessable code exists — with the deeper load/pooling checks staying
+> Scale-only. The "applies ONLY at Scale / skipped below" design below is **superseded**; a
+> missing index or unbounded query is a real launch risk even at a few hundred users.
 
 ## Research posture (recommendation = adapt, coverage = partial)
 

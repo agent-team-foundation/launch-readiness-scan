@@ -229,6 +229,11 @@ single source; the Markdown is a rendering of it).
 
 ### 1. `scan-report.json` — the contract (machine source of truth)
 
+> *Historical shape — see the drift note at the top.* The current contract stores a **closed
+> 8-entry `dimensions[]`** array (`key / name / status / n_a_reason / score / barb / findings`)
+> plus a top-level `score` and a `mustfix[]` array; the `verticals[]`/`comm_level` shape shown
+> below is the original design. Defer to SKILL.md's `scan-report.json` schema.
+
 The canonical artifact. Everything else renders from it. Written to the scanned repo at
 `.production-scan/<ISO-date>-scan-report.json` (timestamped so re-scans don't clobber; a
 `latest.json` symlink/copy points at the newest). Schema:

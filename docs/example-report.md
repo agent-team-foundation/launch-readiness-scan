@@ -85,13 +85,14 @@ Let's be clear about who I'm talking to: someone who *knows better*. This isn't 
 
  PRIO │ AREA       │ ISSUE                                               │ CONF
  ─────┼────────────┼─────────────────────────────────────────────────────┼─────
- HIGH │ Input/Data │ Auth endpoints open 24/7, no bouncer, free refills  │ [?]
+ HIGH │ Auth       │ Auth endpoints open 24/7, no bouncer, free refills  │ [?]
  HIGH │ Deploy     │ You publish HTML and forgot headers exist           │ [x]
  med  │ Secrets    │ `.env` un-ignored — a future faceplant pre-loaded   │ [x]
  med  │ Input/Data │ Author HTML served raw — self-XSS, but cozy         │ [?]
  med  │ Deploy     │ CORS says `*` — everyone's invited, on purpose?     │ [x]
  med  │ Auth       │ 4 routes guarded; the 5th is a future surprise      │ [?]
  med  │ Observ.    │ Errors go to a log nobody's reading                 │ [x]
+ med  │ Perf       │ List query has no pagination — fine now, N+1 later  │ [?]
 
  [x] confirmed   [?] needs-check
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
@@ -152,7 +153,7 @@ await env.RL.put(key, String(n + 1), { expirationTtl: 60 });
 
 ---
 
-### 📋 Also noted (5) minor items
+### 📋 Also noted (6) minor items
 
 *The stuff that won't sink you today — just the splinters you'll swear at later.*
 
@@ -165,6 +166,8 @@ await env.RL.put(key, String(n + 1), { expirationTtl: 60 });
 **Authentication & Access** — `requireUploadAuth` guards the 4 mutating routes I could find, which is great until route #5 ships without it and nobody notices (`worker/worker.js:1774,1859,1907,1981`); add a default-deny test so an unguarded route fails CI instead of failing in prod.
 
 **Observability** — your errors are confessing to an empty room (`console.error` + `wrangler tail` only, `worker/worker.js:88`); optional at this tier, but wire a Workers error tracker (Sentry / Logpush) so you hear about breakage before your users do.
+
+**Performance** — the list endpoint reads every row with no pagination or limit (`worker/worker.js:1402`); fine at demo size, but it's an unbounded scan that turns into an N+1 the day the table grows — add a `LIMIT` + cursor before that day.
 
 ---
 

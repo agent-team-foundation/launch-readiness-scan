@@ -85,13 +85,14 @@
 
  PRIO │ AREA       │ ISSUE                                        │ CONF
  ─────┼────────────┼──────────────────────────────────────────────┼─────
- HIGH │ Input/Data │ auth 接口 24 小时营业,没保安,免费续杯        │ [?] 
+ HIGH │ Auth       │ auth 接口 24 小时营业,没保安,免费续杯        │ [?] 
  HIGH │ Deploy     │ 你发布 HTML,然后忘了安全头这回事             │ [x] 
  med  │ Secrets    │ `.env` 没忽略 —— 给未来的翻车预装好了        │ [x] 
  med  │ Input/Data │ 作者 HTML 逐字 serve —— self-XSS,但很温馨    │ [?] 
  med  │ Deploy     │ CORS 写 `*` —— 全世界都受邀,但愿是故意的     │ [x] 
  med  │ Auth       │ 守了 4 条路由;第 5 条是未来的惊喜            │ [?] 
  med  │ Observ.    │ 错误写进了一个没人看的日志                   │ [x] 
+ med  │ Perf       │ 列表查询没分页 —— 现在没事,数据一多就 N+1    │ [?] 
 
  [x] confirmed   [?] needs-check
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
@@ -160,7 +161,7 @@ curl -sI https://<worker>/d/<slug>/v/1 | grep -iE 'x-content-type|referrer|conte
 
 ---
 
-### 📋 其余小问题(5 个)
+### 📋 其余小问题(6 个)
 
 *今天不会要你命的那些 —— 只是你以后会骂街的那几根刺。*
 
@@ -173,6 +174,8 @@ curl -sI https://<worker>/d/<slug>/v/1 | grep -iE 'x-content-type|referrer|conte
 **Authentication & Access** — `requireUploadAuth` 守住了我能找到的 4 条变更路由,这很好 —— 直到第 5 条没带它就上线、还没人发现(`worker/worker.js:1774,1859,1907,1981`);加一条 default-deny 测试,让未守路由挂在 CI 而不是挂在 prod。
 
 **Observability** — 你的错误正在对着一个空房间忏悔(只有 `console.error` + `wrangler tail`,`worker/worker.js:88`);这一档属可选,但接个 Workers 错误追踪(Sentry / Logpush),好让你比用户先知道哪儿坏了。
+
+**Performance** — 列表接口没有分页、没有 limit,一次读全表(`worker/worker.js:1402`);demo 体量没事,但这是个无界扫描,表一大就变成 N+1 —— 趁那天到来之前,加上 `LIMIT` + 游标。
 
 ---
 

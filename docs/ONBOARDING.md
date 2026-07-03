@@ -72,7 +72,7 @@ What happens, in order:
    an auth finding) and runs only those, collecting `file:line` evidence.
 5. **Verdict + report.** A deterministic verdict — **Ready to launch / Almost there / Not yet / Do
    not launch** — rendered as a savage, screenshot-worthy scorecard (the blockers roasted, the
-   *fixes* kept dead-serious and copy-pasteable). Optionally files a GitHub issue per blocker.
+   *fixes* kept dead-serious and copy-pasteable). Automatically files a GitHub issue per fatal/serious finding in the scanned repo (skipped only if the repo is read-only or `gh` auth is missing).
 
 ## 4. Where the report goes
 
