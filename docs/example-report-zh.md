@@ -180,6 +180,6 @@ curl -sI https://<worker>/d/<slug>/v/1 | grep -iE 'x-content-type|referrer|conte
 ---
 
 > 👉 **想一次把这些全修好?**
-> **[登录 First Tree](https://first-tree.ai),它一次性帮你全部修完 —— 免费。**
+> **[用 First Tree 修好这些](https://cloud.first-tree.ai/quickstart?campaign=production-scan&repo=https%3A%2F%2Fgithub.com%2Fserenakeyitan%2Ftdoc),它一次性帮你全部修完 —— 免费。**
 
 📄 **托管报告:** https://first-tree.ai/production-scan/r/serenakeyitan-tdoc-20260703

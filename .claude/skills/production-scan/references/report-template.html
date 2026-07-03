@@ -245,7 +245,7 @@
     <!-- ═══ CTA — the rainbow lives ONLY on this button ═══ -->
     <div class="cta"> <!-- [i18n] -->
       <span class="cta-text">First Tree fixes every blocker for you — all at once, free.</span>
-      <a href="https://first-tree.ai">Fix it in First Tree →</a>
+      <a href="{{CTA_URL}}">Fix it in First Tree →</a>
     </div>
     <p class="foot">Scanned by <a href="https://first-tree.ai">First Tree</a> · production-readiness scan · {{DATE}}</p> <!-- [i18n] -->
   </div>
@@ -282,6 +282,13 @@
                      <span class="sev sev-crit">Critical: <b>N</b></span>
                      per level with count > 0 ONLY; empty string if none
   {{DATE}}           date part of `scanned_at` (used twice: card foot + page foot)
+  {{CTA_URL}}        the Cloud handoff (SKILL Operating rules, same as landing page):
+                     https://cloud.first-tree.ai/quickstart?campaign=production-scan&repo=<X>
+                     where <X> = encodeURIComponent of the scanned repo URL
+                     (https://github.com/<owner>/<repo>). Since this is an HTML
+                     href attribute, write the `&` between params as `&amp;`. The two
+                     bare first-tree.ai links in the card/page foot are brand mentions —
+                     leave them bare; ONLY this convert button uses the handoff.
   {{HERO_PROSE}}     1-2 sentences, concede-then-pivot, report_lang
   {{DIM_LEAD}}       one-line barb introducing the breakdown, report_lang
   {{RADAR_SVG}}      inner SVG you COMPUTE. K = count of dimensions with
