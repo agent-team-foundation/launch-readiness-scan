@@ -512,13 +512,28 @@ re-scans don't clobber):
    inline as the turn output.
 3. `.production-scan/latest.json` — a copy of the newest JSON (for the fix flow,
    re-scan diff, and "same calibration as last time?").
-4. **POST to API** — After saving locally, send the report to the API for persistence:
+4. **POST to API** — after saving locally, build the **API payload** (NOT the raw
+   scan-report.json — the API contract is a different, validated shape) and POST it:
+
+   | API field | From scan-report.json | Rules the API enforces |
+   | --- | --- | --- |
+   | `id` | `<owner>-<repo>-<yyyymmdd>` per Step 9.5 sanitization | letters/digits/dot/dash/underscore, ≤128 chars |
+   | `repo` / `owner` | repo slug / owner | strings ≤200 |
+   | `scanDate` | date part of `scanned_at` | string ≤40 |
+   | `score` | top-level overall `score` | number 0–100 |
+   | `dims` | one per **8 display dimensions**: `{name, sub, status}` — `sub` = the dimension `score`, or `null` when `status` is `n/a` | 1–12 entries; **≥1 numeric `sub`**; status ≤120 chars |
+   | `tally` | `{crit: summary.fatal, high: summary.serious, med: summary.minor, na: summary.n_a}` | 4 non-negative numbers |
+   | `mustfix` | one per must-fix card: `{tag, title, roast, evidence, cause, fix, verify}` — `tag`: fatal→`Critical`, serious→`High`, minor→`Medium` | ≤100 entries; tag is exactly one of those three |
+   | `markdown` *(optional)* | the full markdown report | string; total payload ≤**256KB** — drop `markdown` first if over |
+   | `calibration` / `scanDepth` *(optional)* | `calibration` / `scan_depth` | scanDepth ∈ DEEP\|SHALLOW\|MINIMAL |
+
    ```bash
-   curl -X POST https://first-tree.ai/api/reports \
-     -H "Content-Type: application/json" \
-     -d @.production-scan/latest.json
+   curl -X POST <base>/api/reports -H "Content-Type: application/json" -d @.production-scan/api-payload.json
    ```
-   If the API returns success, use the returned URL. If it fails, fall back to the static URL.
+   On 201, use the returned URL. On failure (503/429/4xx after the Step 9.5 retries),
+   fall back per Step 9.5. A 400 means the payload violates the table above — fix the
+   payload, never retry the identical body.
+   The scanned repo's own POST budget is 20/hour per IP — a scan performs exactly ONE POST.
 
 **`.production-scan/` must be gitignored by default** (add it to `.gitignore`); it
 carries bounded evidence only — **never raw secret values or full file contents**.
@@ -544,11 +559,12 @@ re-scan read **only the JSON** — Markdown is a human-only leaf.
                    "type": "..." },                         // captured answers (Q1-Q4)
   "scan_depth": "DEEP",                                     // DEEP | SHALLOW | MINIMAL (Step 2.1)
   "coverage": { "analyzed": 412, "total": 412 },            // X of Y source files fully analyzed (Step 2.2)
+  "score": 81,                                              // overall 0-100 = round(mean of applicable dimension scores) — Step 8 formula, stored so no consumer re-derives it
   "dimensions": [
     { "key": "secrets-credentials", "name": "Secrets & Credentials", "status": "pass | fail | n/a", "n_a_reason": null,
       "score": 88,
       "findings": [
-        { "id": "secrets-1", "severity": "fatal",          // fatal|serious|minor
+        { "id": "secrets-stage1-src_db_ts_12", "severity": "fatal",  // fatal|serious|minor; id = <vertical>-<check>-<normalized-anchor> (Step 5 spec)
           "confidence": "confirmed",                        // confirmed|needs-check
           "evidence": "src/db.ts:12 — Supabase service key hardcoded (sb_secret_…)",
           "rule": "Never ship a service key in tracked source",
@@ -559,8 +575,11 @@ re-scan read **only the JSON** — Markdown is a human-only leaf.
 ```
 
 **The schema is closed.** A `findings[]` object has exactly these six fields
-(`id / severity / confidence / evidence / rule / fix`) and a vertical has exactly
-(`key / status / n_a_reason / findings`). **No module may add a field** — no
+(`id / severity / confidence / evidence / rule / fix`) and a dimension entry has exactly
+(`key / name / status / n_a_reason / score / findings`) — `score` is the 0–100 subscore
+(`null` when `status` is `n/a`), computed by the Step 8 penalty arithmetic, stored so the
+markdown, the HTML, and the API payload all read the SAME numbers and never re-derive
+them. **No module may add a field** — no
 `status: Unknown` on a finding, no separate "explanation" field. Everything a module
 wants to convey goes into `evidence` / `fix` / `rule`. Downstream (Markdown + frontend
 card) reads these fields directly with no second classification pass.
@@ -571,9 +590,10 @@ card) reads these fields directly with no second classification pass.
 - `fail` — the vertical applied and produced **≥1 finding** of any severity.
 - `pass` — the vertical applied and produced **zero** findings.
 
-The frontend card is rendered by the existing landing-page UI from this JSON
-(`verdict`+`tier` → the headline band; `summary` → the dimension cards; `findings` →
-the must-fix rows) — the skill emits JSON, it does NOT generate HTML.
+The hosted report page is rendered by the website from the POSTed API payload
+(Step 7 item 4); the skill's own artifacts are the JSON + the markdown. The skill
+generates HTML only as the local fallback (`.production-scan/<id>.html` from
+`references/report-template.html`) when the POST fails — never as the primary path.
 
 ### `scan-report.md` shape — the canonical chat report (rendered from the JSON, in order)
 
@@ -654,8 +674,11 @@ render the ASCII equivalent of the same thing.
   overall, not per dimension, not in the radar, not in tables, not in any card or box. A
   number is more honest and more shareable than a letter bucket ("70" reads as "so close";
   "C" reads as "meh").
-  - **Per-dimension subscore (0–100) — SEVERE penalties.** Start at 100, subtract per
-    finding **owned by that vertical**: **fatal −60, serious −40, minor −12**. No
+  - **Per-dimension subscore (0–100) — SEVERE penalties, pure arithmetic.** Only
+    `findings[]` rows subtract — prose notes, cross-references, and suppressed/deferred
+    mentions NEVER affect any score. Start at 100, subtract per finding row **mapped to
+    that dimension by the Step 2.4 closed id-prefix table**: **fatal −60, serious −40,
+    minor −12**. No
     needs-check discount — an unverified serious still docks the full 40 (bias toward
     scaring the user into checking). Floor at 0, round to an integer. A vertical with no
     findings = 100; an `n/a` dimension is shown as `–`, excluded from the radar and the
@@ -664,7 +687,9 @@ render the ASCII equivalent of the same thing.
     a minor or two; a blocker must visibly crater its own dimension's number.
   - **Overall score (0–100) — the DIRECT AVERAGE of the applicable subscores.** No cap, no
     global penalty sum, no second formula: `overall = round(mean(subscores of applicable
-    dimensions))`, excluding every `n/a` (`–`) dimension. Because the per-dimension
+    dimensions))`, excluding every `n/a` (`–`) dimension. Rounding is **half-up**
+    (81.5 → 82) at the single final step — subscores are already integers, so the mean
+    is the only place rounding happens. Because the per-dimension
     penalties are severe, blockers can't hide — a couple of cratered dimensions (48, 48)
     drag the mean down on their own, and the headline number always reconciles to the
     numbers shown in the breakdown (no "70 overall but every dimension is 90+" confusion).
@@ -1142,8 +1167,9 @@ shareable without manual deployment.
   - The `<id>` is a short, stable slug for this scan:
     - Format: `<owner>-<repo>-<yyyymmdd>` (e.g., `serenakeyitan-tdoc-20260703`)
     - **SAFETY: Sanitize owner/repo** - Remove special characters except hyphens
-    - **SAFETY: Add timestamp** - Prevents overwriting, allows multiple scans
-    - Store max 30 days of reports (auto-cleanup for privacy)
+    - The date suffix separates scans from different days; **a same-day re-scan of the
+      same repo reuses the id and OVERWRITES the hosted report (latest wins — deliberate)**
+    - Reports are stored **permanently** (product decision 2026-07-02) — share links never expire
 - **How the URL is produced (MANDATORY production flow with SAFETY checks):**
   1. After building `scan-report.json`, determine the base URL using the detection logic above
   2. **SAFETY: Validate and sanitize the report ID:**
