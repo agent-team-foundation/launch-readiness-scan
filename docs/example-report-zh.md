@@ -1,4 +1,4 @@
-> 注:这是 `report_lang: "zh"` 的样例 —— 人话(毒舌、headline、roast、Root cause 后的散文、CTA、issue 标题)全用中文,而 `file:line`、代码 diff、curl、维度名/表头、`0–100` 分数、`Evidence / Root cause / The fix / Verify` 标签词保持英文。分数是唯一的评级 —— 只有数字,没有字母等级。
+> 注:这是 `report_lang: "zh"` 的样例 —— 人话(毒舌、headline、roast、Root cause 后的散文、CTA)全用中文;issue 标题也用中文但**平实专业、不带毒舌**(毒舌只留在报告里),而 `file:line`、代码 diff、curl、维度名/表头、`0–100` 分数、`Evidence / Root cause / The fix / Verify` 标签词保持英文。分数是唯一的评级 —— 只有数字,没有字母等级。
 
 `serenakeyitan/tdoc`
 
@@ -33,11 +33,11 @@
  挂在帖子里,GitHub 账单和脸一起归零。你不是在做产品,你
  在给别人的嘲讽帖供图。
 
- Critical: 0    High: 2    Medium: 5
+ Critical: 0    High: 2    Medium: 6
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 
-`81 / 100 · 0 Critical · 2 High · 5 Medium`
+`81 / 100 · 0 Critical · 2 High · 6 Medium`
 
 ---
 
@@ -52,10 +52,10 @@
 
  8-Dimension Readiness — serenakeyitan/tdoc                      81 / 100
 
-   Input & Data      █████░░░░░   48
+   Auth & Access     █████░░░░░   48
    Deploy Config     █████░░░░░   48
    Secrets & Creds   █████████░   88
-   Auth & Access     █████████░   88
+   Input & Data      █████████░   88
    Observability     █████████░   88
    Performance       █████████░   88
    Error Handling    ██████████  100
@@ -65,10 +65,10 @@
 
  DIMENSION               │ SCORE │ BAR        │ STATUS                                
  ────────────────────────┼───────┼────────────┼────────────────────────────────────────
- Input & Data Safety     │ 48    │ █████░░░░░ │ 门是开着的,不过你先把地扫干净了       
+ Authentication & Access │ 48    │ █████░░░░░ │ 锁做得很漂亮,可门上没装限流器         
  Deploy Config           │ 48    │ █████░░░░░ │ 一件安全头没穿就上了 prod,挺勇的      
  Secrets & Credentials   │ 88    │ █████████░ │ 今天是干净的 —— 离上头条差一个 git add
- Authentication & Access │ 88    │ █████████░ │ 守了 4 条路由;第 5 条是未来的惊喜     
+ Input & Data Safety     │ 88    │ █████████░ │ 作者 HTML 逐字 serve,但同租户内       
  Observability           │ 88    │ █████████░ │ 你会知道它挂了的。早晚。从用户那儿    
  Performance             │ 88    │ █████████░ │ 能跑,但没压过 —— 上线后再谈优化       
  Error Handling          │ 100   │ ██████████ │ 23 对 try/catch —— 真的,炫技          
@@ -85,13 +85,14 @@
 
  PRIO │ AREA       │ ISSUE                                        │ CONF
  ─────┼────────────┼──────────────────────────────────────────────┼─────
- HIGH │ Input/Data │ auth 接口 24 小时营业,没保安,免费续杯        │ [?] 
+ HIGH │ Auth       │ auth 接口 24 小时营业,没保安,免费续杯        │ [?] 
  HIGH │ Deploy     │ 你发布 HTML,然后忘了安全头这回事             │ [x] 
  med  │ Secrets    │ `.env` 没忽略 —— 给未来的翻车预装好了        │ [x] 
  med  │ Input/Data │ 作者 HTML 逐字 serve —— self-XSS,但很温馨    │ [?] 
  med  │ Deploy     │ CORS 写 `*` —— 全世界都受邀,但愿是故意的     │ [x] 
  med  │ Auth       │ 守了 4 条路由;第 5 条是未来的惊喜            │ [?] 
  med  │ Observ.    │ 错误写进了一个没人看的日志                   │ [x] 
+ med  │ Perf       │ 列表查询没分页 —— 现在没事,数据一多就 N+1    │ [?] 
 
  [x] confirmed   [?] needs-check
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
@@ -160,7 +161,7 @@ curl -sI https://<worker>/d/<slug>/v/1 | grep -iE 'x-content-type|referrer|conte
 
 ---
 
-### 📋 其余小问题(5 个)
+### 📋 其余小问题(6 个)
 
 *今天不会要你命的那些 —— 只是你以后会骂街的那几根刺。*
 
@@ -174,7 +175,11 @@ curl -sI https://<worker>/d/<slug>/v/1 | grep -iE 'x-content-type|referrer|conte
 
 **Observability** — 你的错误正在对着一个空房间忏悔(只有 `console.error` + `wrangler tail`,`worker/worker.js:88`);这一档属可选,但接个 Workers 错误追踪(Sentry / Logpush),好让你比用户先知道哪儿坏了。
 
+**Performance** — 列表接口没有分页、没有 limit,一次读全表(`worker/worker.js:1402`);demo 体量没事,但这是个无界扫描,表一大就变成 N+1 —— 趁那天到来之前,加上 `LIMIT` + 游标。
+
 ---
 
 > 👉 **想一次把这些全修好?**
 > **[登录 First Tree](https://first-tree.ai),它一次性帮你全部修完 —— 免费。**
+
+📄 **托管报告:** https://first-tree.ai/production-scan/r/serenakeyitan-tdoc-20260703

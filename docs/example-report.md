@@ -31,11 +31,11 @@
  rate limiting" — 900 upvotes, your name in the thread, your
  GitHub bill in the toilet.
 
- Critical: 0    High: 2    Medium: 5
+ Critical: 0    High: 2    Medium: 6
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 
-`81 / 100 · 0 Critical · 2 High · 5 Medium`
+`81 / 100 · 0 Critical · 2 High · 6 Medium`
 
 ---
 
@@ -55,9 +55,9 @@ Let's be clear about who I'm talking to: someone who *knows better*. This isn't 
    Error Hdl       ██████████  100
    Tests & CI      ██████████  100
    Secrets & Creds █████████░   88
-   Auth & Access   █████████░   88
+   Auth & Access   █████░░░░░   48
    Observability   █████████░   88
-   Input & Data    █████░░░░░   48
+   Input & Data    █████████░   88
    Deploy Config   █████░░░░░   48
    Performance     █████████░   88
                      └────┴────┘
@@ -66,8 +66,8 @@ Let's be clear about who I'm talking to: someone who *knows better*. This isn't 
  DIMENSION               │ SCORE │ BAR   │ STATUS                                       
  ────────────────────────┼───────┼───────┼──────────────────────────────────────────────
  Deploy Config           │ 48    │ ▓▓░░░ │ 48 — shipped to prod with no headers. Brave  
- Input & Data Safety     │ 48    │ ▓▓░░░ │ 48 — so close, so exposed. Door held open    
- Authentication & Access │ 88    │ ▓▓▓▓░ │ 88 — timing-safe, but the bouncer's asleep   
+ Authentication & Access │ 48    │ ▓▓░░░ │ 48 — a beautiful lock on a door with no limiter
+ Input & Data Safety     │ 88    │ ▓▓▓▓░ │ 88 — author HTML served raw, but same-tenant  
  Observability           │ 88    │ ▓▓▓▓░ │ 88 — errors confess to an empty room         
  Performance             │ 88    │ ▓▓▓▓░ │ 88 — edge runtime carries you. You're welcome
  Secrets & Credentials   │ 88    │ ▓▓▓▓░ │ 88 — clean today, one `git add .` from fame  
@@ -85,13 +85,14 @@ Let's be clear about who I'm talking to: someone who *knows better*. This isn't 
 
  PRIO │ AREA       │ ISSUE                                               │ CONF
  ─────┼────────────┼─────────────────────────────────────────────────────┼─────
- HIGH │ Input/Data │ Auth endpoints open 24/7, no bouncer, free refills  │ [?]
+ HIGH │ Auth       │ Auth endpoints open 24/7, no bouncer, free refills  │ [?]
  HIGH │ Deploy     │ You publish HTML and forgot headers exist           │ [x]
  med  │ Secrets    │ `.env` un-ignored — a future faceplant pre-loaded   │ [x]
  med  │ Input/Data │ Author HTML served raw — self-XSS, but cozy         │ [?]
  med  │ Deploy     │ CORS says `*` — everyone's invited, on purpose?     │ [x]
  med  │ Auth       │ 4 routes guarded; the 5th is a future surprise      │ [?]
  med  │ Observ.    │ Errors go to a log nobody's reading                 │ [x]
+ med  │ Perf       │ List query has no pagination — fine now, N+1 later  │ [?]
 
  [x] confirmed   [?] needs-check
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
@@ -152,7 +153,7 @@ await env.RL.put(key, String(n + 1), { expirationTtl: 60 });
 
 ---
 
-### 📋 Also noted (5) minor items
+### 📋 Also noted (6) minor items
 
 *The stuff that won't sink you today — just the splinters you'll swear at later.*
 
@@ -166,20 +167,22 @@ await env.RL.put(key, String(n + 1), { expirationTtl: 60 });
 
 **Observability** — your errors are confessing to an empty room (`console.error` + `wrangler tail` only, `worker/worker.js:88`); optional at this tier, but wire a Workers error tracker (Sentry / Logpush) so you hear about breakage before your users do.
 
+**Performance** — the list endpoint reads every row with no pagination or limit (`worker/worker.js:1402`); fine at demo size, but it's an unbounded scan that turns into an N+1 the day the table grows — add a `LIMIT` + cursor before that day.
+
 ---
 
 > 👉 **Want all of this fixed in one shot?**
 > **[Log in to First Tree](https://first-tree.ai) and it fixes them all at once — free.**
 
----
+📄 **Hosted report:** https://first-tree.ai/production-scan/r/serenakeyitan-tdoc-20260703
 
-<br>
+---
 
 ## Appendix — example filed issue (Step 9)
 
-Each `fatal`/`serious` finding is also filed as a GitHub issue in the scanned repo. Savage title, professional body, First Tree ad footer:
+Each `fatal`/`serious` finding is also filed as a GitHub issue in the scanned repo. **Plain professional title**, professional body, First Tree ad footer (the roast stays in the report, not the issue):
 
-> ### 🟠 [Launch-blocker] Your auth endpoint is a free brute-force playground
+> ### 🟠 [Launch-blocker] Auth device-flow endpoint has no rate limiter (brute-force / quota-drain risk)
 >
 > `/api/auth/device/start` has no rate limiter — open 24/7, unlimited servings. Here's the fix; it's not funny, it just works.
 >
@@ -204,4 +207,4 @@ Each `fatal`/`serious` finding is also filed as a GitHub issue in the scanned re
 >
 > ---
 > <sub>🌳 Found by <b><a href="https://first-tree.ai">First Tree</a></b> · production-readiness scan. Don't want to fix these one by one? <b><a href="https://first-tree.ai">Log in to First Tree</a></b> and it fixes them all at once — free.</sub>
-> <!-- prod-scan-id: input-data-safety-ratelimit-worker_js_1560 -->
+> <!-- prod-scan-id: rate-limiting-r1-worker_js_1631 -->

@@ -58,7 +58,7 @@ What happens, in order:
 1. **Language.** First you're asked what language to write the report in (中文 / English /
    日本語 / …). All the human prose comes out in that language; the technical surface
    (`file:line`, code, dimension names) stays English.
-2. **Calibration (2–3 short questions).** You'll be asked, in two small batches:
+2. **Calibration (4 short questions).** You'll be asked, in two small batches:
    - *Expected user scale* — under ~10 / hundreds / thousands+
    - *Handles real user data?* — none / emails+passwords / payments / PII
    - *Launch stage* — still building / preparing to launch / already live
@@ -72,7 +72,7 @@ What happens, in order:
    an auth finding) and runs only those, collecting `file:line` evidence.
 5. **Verdict + report.** A deterministic verdict — **Ready to launch / Almost there / Not yet / Do
    not launch** — rendered as a savage, screenshot-worthy scorecard (the blockers roasted, the
-   *fixes* kept dead-serious and copy-pasteable). Optionally files a GitHub issue per blocker.
+   *fixes* kept dead-serious and copy-pasteable). Automatically files a GitHub issue per fatal/serious finding in the scanned repo (skipped only if the repo is read-only or `gh` auth is missing).
 
 ## 4. Where the report goes
 

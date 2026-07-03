@@ -4,9 +4,13 @@ Key: `performance` · Module file: `references/performance.md`
 Status: REVISED (reviews folded) · Date: 2026-06-26
 
 Scope (locked): N+1 queries, no caching, unindexed foreign keys, unbounded queries (including
-column over-fetch and deep-offset pagination). **Applies ONLY at Scale tier** (thousands+ users /
-charging / already live at size). **Explicitly skipped for Hobby and Launch-ready** — emits
-nothing, not even advisory.
+column over-fetch and deep-offset pagination).
+
+> **CHANGED 2026-07 (defer to `references/performance.md` + SKILL.md):** the shipped module runs a
+> **baseline check at EVERY tier** — N+1 / unbounded queries / missing pagination / no caching on
+> hot reads whenever assessable code exists — with the deeper load/pooling checks staying
+> Scale-only. The "applies ONLY at Scale / skipped below" design below is **superseded**; a
+> missing index or unbounded query is a real launch risk even at a few hundred users.
 
 ## Research posture (recommendation = adapt, coverage = partial)
 
@@ -108,8 +112,11 @@ answer to Scale), **AND** the project has a database / data layer that is import
 - a schema / migration source (`schema.prisma`, `migrations/*.sql`, Django `migrations/*.py`,
   Rails `db/schema.rb` / `db/migrate/*`, drizzle schema, knex migrations).
 
-If the tier is Hobby or Launch-ready, the module is **skipped entirely** — it does not run, does
-not emit advisory notes. If the tier is Scale but no DB/data layer is detected, it is N/A.
+*(SUPERSEDED — see the CHANGED note at the top; defer to `references/performance.md`.* The shipped
+module runs a **baseline check at every tier**; only the deeper load/pooling analysis is Scale-only.
+The original gate below is historical.)* ~~If the tier is Hobby or Launch-ready, the module is
+skipped entirely — it does not run, does not emit advisory notes.~~ If the tier is Scale but no
+DB/data layer is detected, the deeper Scale analysis is N/A.
 
 When ambiguous (a DB client is imported but query usage is unclear), and the tier is Scale, the
 module **applies** and findings are marked `needs-check` — bias toward auditing.
@@ -123,7 +130,7 @@ honest default) and mark that sub-finding `needs-check`.
 
 **N/A wording (verbatim), two cases:**
 - Below Scale tier:
-  `N/A — Performance & scale is only audited at Scale tier; judged at <tier> level, so it was not run.`
+  `N/A — Performance & scale (deep load/pooling analysis) is only audited at Scale tier; judged at <tier> level, so the deep pass was not run. (The baseline check runs at every tier — see references/performance.md.)`
 - Scale tier, no data layer:
   `N/A — No database or data layer detected (no query-executing client, no schema/migration files); performance & scale not applicable.`
 
@@ -305,8 +312,12 @@ Notes (honesty rule, from DESIGN.md §"Statically provable vs inferred"):
   no-LIMIT, column over-fetch, deep-offset, no-caching, cold FK** — are **minor**, so a single
   uncertain static guess does **not** alone cap the verdict (avoids the "loudest section" failure
   mode). This keeps the section quiet and trusted.
-- **Module is skipped, not downgraded to advisory, below Scale.** Hobby/Launch-ready emit no perf
-  findings at all — the volume framing says these are non-issues until you have the data.
+- **Module is skipped, not downgraded to advisory, below Scale.** *(SUPERSEDED — the shipped
+  `performance.md` runs a baseline check at EVERY tier: N+1 / unbounded queries / missing pagination
+  / no caching on hot reads whenever assessable code exists; deeper load/pooling checks stay
+  Scale-only. Defer to `references/performance.md` + SKILL.md.)* The original design skipped the
+  module below Scale on the volume-framing argument; that was changed during the launch-readiness
+  audit because a missing index or an unbounded query is a real launch risk even at a few hundred users.
 - **Workload caveat (CODEX medium, documented limitation):** the Scale gate keys on users + money +
   live-at-size. A launch-ready-tier app with a genuinely large dataset / batch imports / expensive
   queries despite modest user counts will be skipped here. v1 accepts this (the calibration's scale +

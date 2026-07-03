@@ -773,10 +773,14 @@ render the ASCII equivalent of the same thing.
     High plus five Mediums.
 
     **Worked example (tdoc), severe penalties.** 8 dimensions: Error Handling **100**,
-    Tests & CI **100** (no findings); Secrets & Credentials **88**, Authentication & Access **88**,
+    Tests & CI **100** (no findings); Secrets & Credentials **88**, Input & Data Safety **88**,
     Observability **88**, Performance **88** (one minor each: 100−12 — that is **2 serious + 6
-    minor findings in total**, i.e. `2 High · 6 Medium` on every card/tally surface); Input & Data
-    Safety **48** and Deploy Config **48** (each has one serious + one minor: 100−40−12).
+    minor findings in total**, i.e. `2 High · 6 Medium` on every card/tally surface);
+    Authentication & Access **48** and Deploy Config **48** (each has one serious + one minor:
+    100−40−12). **The two serious findings map by the Step 2.4 closed table:** the unthrottled
+    auth endpoint is a `rate-limiting-r1-*` finding → **Authentication & Access**; the missing
+    security headers are `deploy-config-*` → **Deploy Config**. (The Input & Data self-XSS is a
+    minor, so Input & Data Safety stays at 88 — do not put the rate-limit serious there.)
     `overall` = direct mean of `{100,100,88,88,88,88,48,48}` = **81**. The two cratered 48s are the blockers,
     visible in the breakdown, and the 81 is exactly their average with the rest — the
     headline and the breakdown always agree.
@@ -900,10 +904,10 @@ one-line plain-English meaning.
      Error Handling    ██████████  100
      Tests & CI        ██████████  100
      Secrets & Creds   █████████░   88
-     Auth & Access     █████████░   88
+     Input & Data      █████████░   88
      Observability     █████████░   88
      Performance       █████████░   88
-     Input & Data      █████░░░░░   48
+     Auth & Access     █████░░░░░   48
      Deploy Config     █████░░░░░   48
                        └────┴────┘
                        0   50  100
