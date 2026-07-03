@@ -351,7 +351,7 @@ maps to exactly ONE dimension; no "or", no "relevant dimension", no judgment):**
 | `observability-*` | Observability |
 | `deploy-config-*` | Deploy Config |
 | `performance-*` | Performance |
-| `rate-limiting-r1-` … `rate-limiting-r10-` (every R check) | Authentication & Access |
+| `rate-limiting-r1-`, `rate-limiting-r2-`, `rate-limiting-r3-`, `rate-limiting-r4-`, `rate-limiting-r5-`, `rate-limiting-r6-`, `rate-limiting-r7-`, `rate-limiting-r8-`, `rate-limiting-r9-`, `rate-limiting-r10-` | Authentication & Access |
 | `ai-integration-b1-`, `ai-integration-b2-` (model call from client) | Secrets & Credentials |
 | `ai-integration-c1-`, `ai-integration-c2-`, `ai-integration-c3-` (spend/usage caps) | Authentication & Access |
 | `ai-integration-d1-`, `ai-integration-d2-`, `ai-integration-d3-`, `ai-integration-e1-`, `ai-integration-e2-`, `ai-integration-e3-`, `ai-integration-f1-`, `ai-integration-f2-`, `ai-integration-f3-` (prompt injection, unsafe render, tool guard) | Input & Data Safety |

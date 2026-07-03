@@ -306,7 +306,7 @@ canonical one-liner below for the finding type — same type ⇒ byte-identical 
 **Absence / out-of-repo evidence uses a deterministic sentinel, never pathless free text:**
 - a missing in-repo control anchored to the affected handler: cite that handler's `path:line` with
   the absence + searched scope in the description (D-style absence checks anchor the mutation handler).
-- a fact verifiable only off-repo (edge limiter, prod log execution/retention): `repo:0 —
+- a fact verifiable only off-repo (prod log execution/retention): `repo:0 —
   out-of-repo verification required: <what to check>`. One sentinel per anchor so re-runs match.
 
 Examples:
