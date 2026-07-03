@@ -159,7 +159,9 @@ report is written in the same savage voice (Step 8), in `report_lang` (Step 0).
    - Auto-delete cache files older than 30 days
    - Add cache directory to `.gitignore`
 
-**This makes popular repos like `torvalds/linux` instant on second scan.**
+**This makes a typical multi-thousand-file repo instant on second scan.**
+(Repos over the 50,000-source-file hard abort never get a first scan, so
+never a cached one either.)
 The answers are also captured into the report as profile data.
 
 **Batch 1 (sets the provisional tier floor):**
@@ -193,50 +195,133 @@ answer, infer a conservative default from the code and say so. If a re-scan find
 
 ## Step 2 — Locate the repo, detect size, and determine scan depth
 
+### 2.0 — Anchor the scan root (do this FIRST)
+
+**The scan root = the connected directory — exactly what the user pointed the
+scan at, never silently more.** Run every Step-2 command from there. If the
+connected directory sits inside a bigger git repo (monorepo subpackage),
+`git ls-files` being cwd-scoped is the intended behavior: you scan the subtree
+the user connected, not sibling packages — log it so nobody is surprised:
+
+```bash
+cd <connected directory>
+WORK="$(mktemp -d)"   # per-run workspace — never fixed /tmp names (concurrent
+                      # scans must not clobber each other's lists)
+TOP="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+[ -n "$TOP" ] && [ "$TOP" != "$PWD" ] && echo "Scanning subtree $PWD of repo $TOP"
+```
+
+**Coarse safety valve (only abort in this step):** `[ "$(du -sk . | cut -f1)" -gt 10485760 ]`
+(10 GiB in KiB, exact integer compare — no unit judgment) →
+"Repository too large for automated scanning". This deliberately counts `.git`
+and dependencies: module greps sweep the on-disk tree, so total bytes bound the
+real workload regardless of what git tracks.
+
 ### 2.1 — Repository Size Detection
 
-1. **Count source files:**
+Scan depth is decided by **exactly one variable: the source-file count**, produced
+by **exactly one command pipeline**. (Never mix in a disk-size threshold here —
+two overlapping axes made the depth non-deterministic.)
+
+Fixed vocabulary used by every command below:
+
+```bash
+# EXT_RE — source-file extensions (one canonical regex, case-sensitive)
+EXT_RE='\.(js|jsx|ts|tsx|mjs|cjs|py|go|java|rb|rs|c|h|cc|cpp|hpp|cs|php|kt|kts|swift|scala|vue|svelte|astro|sql|sh|dart|m|mm|ex|exs|sol|tf|tfvars)$'
+# VENDOR_RE — vendored/generated dirs, excluded from every list
+VENDOR_RE='(^|/)(node_modules|vendor|dist|build|out|\.next|target|__pycache__|\.venv|venv|site-packages|Pods|coverage|\.terraform|\.tox|\.gradle)/'
+```
+
+1. **FULL_LIST — every candidate file, sorted.** The git-vs-find branch is an
+   explicit `if` on git's own exit status — never inferred from output:
    ```bash
-   find . -type f \( -name "*.js" -o -name "*.ts" -o -name "*.jsx" -o -name "*.tsx" \
-     -o -name "*.py" -o -name "*.go" -o -name "*.java" -o -name "*.rb" \) | wc -l
+   if git ls-files > "$WORK/raw.txt" 2>/dev/null; then
+     : # git path succeeded (exit 0)
+   else
+     # not a git repo / dubious ownership / corruption — git's failure must
+     # NEVER read as "0 files"
+     find . \( -name .git -o -name node_modules -o -name vendor -o -name dist \
+       -o -name build -o -name out -o -name .next -o -name target -o -name __pycache__ \
+       -o -name .venv -o -name venv -o -name site-packages -o -name Pods \
+       -o -name coverage -o -name .terraform -o -name .tox -o -name .gradle \) -prune \
+       -o -type f -print | sed 's|^\./||' > "$WORK/raw.txt"
+   fi
+   LC_ALL=C sort "$WORK/raw.txt" | grep -vE "$VENDOR_RE" > "$WORK/full_list.txt"
+   ```
+   `git ls-files` lists tracked files (no `.git/`, no gitignored bulk); the
+   `VENDOR_RE` filter also drops tracked-but-vendored trees (vibe-coded repos
+   commit `node_modules/` more often than you'd hope).
+   Tracked-but-deleted files may appear in the list: they **stay in the counts**
+   (deterministic either way — this is the defined way) and are skipped at read
+   time with a warning line. Paths with embedded newlines fall outside this
+   contract; git quotes them and they are effectively skipped — acceptable,
+   they don't occur in real projects.
+
+2. **SOURCE_LIST and the count:**
+   ```bash
+   grep -E "$EXT_RE" "$WORK/full_list.txt" > "$WORK/source_list.txt"
+   wc -l < "$WORK/source_list.txt"   # ← THE count
    ```
 
-2. **Calculate total size:**
-   ```bash
-   du -sh . | cut -f1
-   ```
+3. **Hard abort:** count > 50,000 → "Too many files to scan efficiently"
+   (fail gracefully, suggest scanning a subdirectory).
 
-3. **Determine scan depth based on size:**
-   - **DEEP SCAN** (< 500 files OR < 10MB): Full analysis of all files
-   - **SHALLOW SCAN** (500-5000 files OR 10-100MB): Sample 20% per directory, focus on critical paths
-   - **MINIMAL SCAN** (> 5000 files OR > 100MB): Entry points and config files only
+4. **Determine scan depth from the count — closed, non-overlapping ranges:**
+   - **DEEP SCAN** (count ≤ 500): full analysis of every SOURCE_LIST file
+   - **SHALLOW SCAN** (501 ≤ count ≤ 5000): MUST_SCAN set + deterministic 1-in-5 sample
+   - **MINIMAL SCAN** (count > 5000): MUST_SCAN set only
 
-   Log: `Repository: {size}, {file_count} files → Using {DEPTH} scan`
+   Every count maps to exactly one depth. Log:
+   `Repository: {count} source files → Using {DEPTH} scan`
 
-### 2.2 — Scan Strategy by Depth
+### 2.2 — Which files get full analysis (fixed commands, zero judgment)
 
-**DEEP SCAN (default for small repos):**
-- Analyze all source files
-- Full evidence collection
-- Complete coverage of all verticals
+**Two universes, don't mix them up:**
+- **Module greps always sweep the whole tree at every depth.** Every vertical's
+  mechanical commands (the greps/globs in `references/*.md`, secrets above all)
+  run as written, repo-wide — they're cheap and deterministic. Depth controls
+  only which files the agent **reads and analyzes in full**.
+- **Full-analysis file set** = what the rules below produce.
 
-**SHALLOW SCAN (for medium repos):**
-- Focus on: `main.*`, `index.*`, `app.*`, `server.*`, `api/*`, `auth/*`, `config/*`
-- Sample 20% of files in each directory
-- Prioritize security-critical paths
-- Note in report: "Shallow scan - sampled {X}% of codebase"
+**MUST_SCAN — one command, no interpretation:**
+```bash
+{ grep -iE '(^|/)(main|index|app|server|middleware|auth)\.[^/.]+$|(^|/)(settings|urls|wsgi|asgi)\.py$|(^|/)(routes|application)\.rb$' "$WORK/source_list.txt" ; \
+  grep -iE '(^|/)(api|auth|routes?|controllers?|middleware|handlers?|config)/' "$WORK/full_list.txt" ; \
+  grep -iE '(^|/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|requirements[^/]*\.txt|pyproject\.toml|poetry\.lock|pipfile(\.lock)?|gemfile(\.lock)?|composer\.(json|lock)|go\.(mod|sum)|cargo\.(toml|lock)|pom\.xml|build\.gradle(\.kts)?|settings\.gradle(\.kts)?|[^/]*\.csproj|package\.swift|mix\.exs|pubspec\.ya?ml|androidmanifest\.xml|info\.plist|dockerfile[^/]*|docker-compose[^/]*|procfile|jenkinsfile|\.gitlab-ci\.ya?ml|fly\.toml|wrangler\.toml|vercel\.json|netlify\.toml|render\.ya?ml|railway\.(json|toml)|app\.ya?ml|template\.ya?ml|serverless\.ya?ml|samconfig\.toml|cdk\.json|[^/]*\.config\.[^/]+|\.env[^/]*)$|(^|/)\.github/workflows/[^/]+\.ya?ml$|(^|/)(k8s|kubernetes|helm|terraform|manifests|\.circleci)/' "$WORK/full_list.txt" ; } \
+  | grep -viE '\.(test|spec)\.[^/]+$|(^|/)(tests?|__tests__|spec|fixtures)/' \
+  | LC_ALL=C sort -u > "$WORK/must.txt"
+```
+- Matches are **path-segment based and case-insensitive** — `src/app/api/x.ts`,
+  `Controllers/UserController.cs`, `django_app/settings.py` all land in MUST_SCAN.
+- If a pattern matches many files (barrel `index.ts` everywhere), scan them
+  **all** — never narrow the set by judgment.
+- Test/spec files are excluded here by the final filter (they're covered by the
+  `tests` vertical's own commands, which sweep the whole tree anyway).
 
-**MINIMAL SCAN (for large repos):**
-- Only check: Entry points, configuration files, package manifests
-- Skip: Test files, documentation, vendored dependencies
-- Warning in report: "Large repository - minimal scan performed. Manual review recommended."
+**SHALLOW SCAN = MUST_SCAN + deterministic 1-in-5 sample of the rest:**
+```bash
+LC_ALL=C comm -23 "$WORK/source_list.txt" "$WORK/must.txt" \
+  | awk 'NR % 5 == 1' > "$WORK/sample.txt"
+```
+Same repo state → byte-identical `must.txt` + `sample.txt`, every run.
+(`NR % 5 == 1` selects ceil(N/5) — "≈20%", not exactly 20%.)
+- Report note: `Shallow scan — {X} of {Y} source files fully analyzed
+  (must-scan + deterministic sample)` where
+  **X** = `comm -12 "$WORK/source_list.txt" "$WORK/must.txt" | wc -l` plus
+  `wc -l < "$WORK/sample.txt"`, **Y** = the 2.1 count.
+  Record both in `scan-report.json` → `coverage`.
 
-### 2.3 — Apply Size Limits
+**MINIMAL SCAN = MUST_SCAN only** (no sample). Report warning:
+`Large repository — minimal scan performed. Manual review recommended.`
 
-**Hard abort conditions (fail gracefully):**
-- Repository > 10GB: "Repository too large for automated scanning"
-- File count > 50,000: "Too many files to scan efficiently"
-- Single file > 10MB: Skip that file with warning
+**DEEP SCAN = every SOURCE_LIST file + the non-source MUST_SCAN files**
+(manifests/config/infra always get read — a Terraform/Docker-only repo has a
+near-empty SOURCE_LIST but its entire risk surface lives in MUST_SCAN).
+
+**Oversized files:** while analyzing, skip any single file whose
+`wc -c` exceeds **10485760 bytes** (10 MiB, exact integer compare) with a
+warning line in the report; never abort for this. Files that appear in a list
+but no longer exist on disk are skipped the same way (tracked-but-deleted).
 
 ## Step 2.4 — Detect applicable verticals
 
@@ -443,6 +528,8 @@ re-scan read **only the JSON** — Markdown is a human-only leaf.
   "verdict_handle": "<SBTI-style black-humor CODENAME grown from THIS scan's worst blocker (never a generic label), in report_lang — localized not translated; instantly legible + one-glance-funny, e.g. tdoc's two-doors-open bug → 'Prompt-and-Pray Merchant' (EN) / '一把梭的 Prompt 侠' (ZH). Replaces the plain verdict word on the card headline line; the plain `verdict` string still lives in JSON/logic. Step 8 rule.>",
   "calibration": { "scale": "...", "data": "...", "stage": "...",
                    "type": "..." },                         // captured answers (Q1-Q4)
+  "scan_depth": "DEEP",                                     // DEEP | SHALLOW | MINIMAL (Step 2.1)
+  "coverage": { "analyzed": 412, "total": 412 },            // X of Y source files fully analyzed (Step 2.2)
   "dimensions": [
     { "key": "secrets-credentials", "name": "Secrets & Credentials", "status": "pass | fail | n/a", "n_a_reason": null,
       "score": 88,
@@ -1085,7 +1172,6 @@ shareable without manual deployment.
 - Check for cached results after calibration
 - Cache key: `{owner}-{repo}-{commit}-{calibration_hash}-{scan_depth}`
 - Valid for 7 days, saves 30-60 seconds on repeated scans
-- Popular repos like `linux` become instant
 - Scan depth included in key to cache different depth results separately
 
 ✅ **GitHub Issues Filing (Step 9)**
