@@ -52,10 +52,10 @@
 
  8-Dimension Readiness — serenakeyitan/tdoc                      81 / 100
 
-   Input & Data      █████░░░░░   48
+   Auth & Access     █████░░░░░   48
    Deploy Config     █████░░░░░   48
    Secrets & Creds   █████████░   88
-   Auth & Access     █████████░   88
+   Input & Data      █████████░   88
    Observability     █████████░   88
    Performance       █████████░   88
    Error Handling    ██████████  100
@@ -65,10 +65,10 @@
 
  DIMENSION               │ SCORE │ BAR        │ STATUS                                
  ────────────────────────┼───────┼────────────┼────────────────────────────────────────
- Input & Data Safety     │ 48    │ █████░░░░░ │ 门是开着的,不过你先把地扫干净了       
+ Authentication & Access │ 48    │ █████░░░░░ │ 锁做得很漂亮,可门上没装限流器         
  Deploy Config           │ 48    │ █████░░░░░ │ 一件安全头没穿就上了 prod,挺勇的      
  Secrets & Credentials   │ 88    │ █████████░ │ 今天是干净的 —— 离上头条差一个 git add
- Authentication & Access │ 88    │ █████████░ │ 守了 4 条路由;第 5 条是未来的惊喜     
+ Input & Data Safety     │ 88    │ █████████░ │ 作者 HTML 逐字 serve,但同租户内       
  Observability           │ 88    │ █████████░ │ 你会知道它挂了的。早晚。从用户那儿    
  Performance             │ 88    │ █████████░ │ 能跑,但没压过 —— 上线后再谈优化       
  Error Handling          │ 100   │ ██████████ │ 23 对 try/catch —— 真的,炫技          

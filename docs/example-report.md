@@ -55,9 +55,9 @@ Let's be clear about who I'm talking to: someone who *knows better*. This isn't 
    Error Hdl       ██████████  100
    Tests & CI      ██████████  100
    Secrets & Creds █████████░   88
-   Auth & Access   █████████░   88
+   Auth & Access   █████░░░░░   48
    Observability   █████████░   88
-   Input & Data    █████░░░░░   48
+   Input & Data    █████████░   88
    Deploy Config   █████░░░░░   48
    Performance     █████████░   88
                      └────┴────┘
@@ -66,8 +66,8 @@ Let's be clear about who I'm talking to: someone who *knows better*. This isn't 
  DIMENSION               │ SCORE │ BAR   │ STATUS                                       
  ────────────────────────┼───────┼───────┼──────────────────────────────────────────────
  Deploy Config           │ 48    │ ▓▓░░░ │ 48 — shipped to prod with no headers. Brave  
- Input & Data Safety     │ 48    │ ▓▓░░░ │ 48 — so close, so exposed. Door held open    
- Authentication & Access │ 88    │ ▓▓▓▓░ │ 88 — timing-safe, but the bouncer's asleep   
+ Authentication & Access │ 48    │ ▓▓░░░ │ 48 — a beautiful lock on a door with no limiter
+ Input & Data Safety     │ 88    │ ▓▓▓▓░ │ 88 — author HTML served raw, but same-tenant  
  Observability           │ 88    │ ▓▓▓▓░ │ 88 — errors confess to an empty room         
  Performance             │ 88    │ ▓▓▓▓░ │ 88 — edge runtime carries you. You're welcome
  Secrets & Credentials   │ 88    │ ▓▓▓▓░ │ 88 — clean today, one `git add .` from fame  
