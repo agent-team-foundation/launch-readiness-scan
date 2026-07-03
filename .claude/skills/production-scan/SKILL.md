@@ -559,7 +559,11 @@ re-scans don't clobber):
 3. `.production-scan/latest.json` — a copy of the newest JSON (for the fix flow,
    re-scan diff, and "same calibration as last time?").
 4. **POST to API** — after saving locally, build the **API payload** (NOT the raw
-   scan-report.json — the API contract is a different, validated shape) and POST it:
+   scan-report.json — the API contract is a different, validated shape). The "Rules the
+   API enforces" column below mirrors `validateReport` in the first-tree-website repo
+   (`src/pages/api/reports/index.ts`) — **the two are a maintained contract pair: that
+   file points back at this step, and a shape change on either side updates both in the
+   same change.** Build the payload and POST it:
 
    | API field | From scan-report.json | Rules the API enforces |
    | --- | --- | --- |
