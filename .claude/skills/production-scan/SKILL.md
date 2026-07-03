@@ -73,11 +73,10 @@ restate or second-guess its rules here.
   deterministically; the judge function is a table, not a vibe.
 - **Do not fix here.** The scan reports and offers the fix; fixing is a separate,
   user-initiated step (see "Next step").
-- **Single model, Claude only.** The entire scan runs on one Claude model in a single
-  agent — no Codex, no second model, no fan-out to other providers. (The AI-provider names
+- **Single model execution.** The entire scan runs on one AI model in a single
+  agent session — no model switching, no fan-out to other providers. (The AI-provider names
   in `secrets.md` / `rate-limiting.md` are *detection targets* — keys and endpoints to find
-  in the user's repo — not models this skill runs on. `docs/REVIEWS.md` mentions Codex only
-  as a historical build-time reviewer of the design, not a runtime dependency.)
+  in the user's repo — not models this skill runs on.)
 
 ## Step 0 — Language (MANDATORY - ask first, before ANYTHING else)
 
@@ -192,7 +191,54 @@ raised it, so report the floor and note it may be conservative low). For any ski
 answer, infer a conservative default from the code and say so. If a re-scan finds a prior
 `latest.json`, offer "same calibration as last time?" from its `calibration` block.
 
-## Step 2 — Locate the repo & detect applicable verticals
+## Step 2 — Locate the repo, detect size, and determine scan depth
+
+### 2.1 — Repository Size Detection
+
+1. **Count source files:**
+   ```bash
+   find . -type f \( -name "*.js" -o -name "*.ts" -o -name "*.jsx" -o -name "*.tsx" \
+     -o -name "*.py" -o -name "*.go" -o -name "*.java" -o -name "*.rb" \) | wc -l
+   ```
+
+2. **Calculate total size:**
+   ```bash
+   du -sh . | cut -f1
+   ```
+
+3. **Determine scan depth based on size:**
+   - **DEEP SCAN** (< 500 files OR < 10MB): Full analysis of all files
+   - **SHALLOW SCAN** (500-5000 files OR 10-100MB): Sample 20% per directory, focus on critical paths
+   - **MINIMAL SCAN** (> 5000 files OR > 100MB): Entry points and config files only
+
+   Log: `Repository: {size}, {file_count} files → Using {DEPTH} scan`
+
+### 2.2 — Scan Strategy by Depth
+
+**DEEP SCAN (default for small repos):**
+- Analyze all source files
+- Full evidence collection
+- Complete coverage of all verticals
+
+**SHALLOW SCAN (for medium repos):**
+- Focus on: `main.*`, `index.*`, `app.*`, `server.*`, `api/*`, `auth/*`, `config/*`
+- Sample 20% of files in each directory
+- Prioritize security-critical paths
+- Note in report: "Shallow scan - sampled {X}% of codebase"
+
+**MINIMAL SCAN (for large repos):**
+- Only check: Entry points, configuration files, package manifests
+- Skip: Test files, documentation, vendored dependencies
+- Warning in report: "Large repository - minimal scan performed. Manual review recommended."
+
+### 2.3 — Apply Size Limits
+
+**Hard abort conditions (fail gracefully):**
+- Repository > 10GB: "Repository too large for automated scanning"
+- File count > 50,000: "Too many files to scan efficiently"
+- Single file > 10MB: Skip that file with warning
+
+## Step 2.4 — Detect applicable verticals
 
 1. **Locate the repo** to scan (the connected/working directory).
 2. **Detect which verticals apply.** Each module opens with an "Applies when" gate;
@@ -1026,9 +1072,10 @@ the SBTI card, the radar, the must-fix tables) — the skill fills that template
 
 ✅ **Cache Check (Step 1.5)**
 - Check for cached results after calibration
-- Cache key: `{owner}-{repo}-{commit}-{calibration_hash}`
+- Cache key: `{owner}-{repo}-{commit}-{calibration_hash}-{scan_depth}`
 - Valid for 7 days, saves 30-60 seconds on repeated scans
 - Popular repos like `linux` become instant
+- Scan depth included in key to cache different depth results separately
 
 ✅ **GitHub Issues Filing (Step 9)**
 - Automatically file issues for fatal/serious findings
