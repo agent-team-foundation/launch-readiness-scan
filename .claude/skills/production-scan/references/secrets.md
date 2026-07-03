@@ -105,7 +105,7 @@ line with several assignments evaluates each value, not the first one twice);
 python prints, per value, only the **entropy number + a placeholder flag** — the
 stopword/placeholder check runs here, on the full value, in the pipe, unprinted:
 ```bash
-sed -n '<line>p' <file> | perl -nle 'while (/(?i)(api[_-]?key|secret|token|password|passwd|pwd|auth|credential)\s*[:=]\s*['"'"'"]?([^'"'"'"\s]{8,})/g) { print $2 }' | python3 -c '
+sed -n '<line>p' "<file>" | perl -nle 'while (/(?i)(api[_-]?key|secret|token|password|passwd|pwd|auth|credential)\s*[:=]\s*['"'"'"]?([^'"'"'"\s]{8,})/g) { print $2 }' | python3 -c '
 import sys,math,collections as c,re
 for s in sys.stdin.read().split():
     n=len(s) or 1
@@ -117,14 +117,20 @@ for s in sys.stdin.read().split():
     print(e, kind)'
 ```
 Verdict from the printed pair alone: `candidate` with entropy ≥3.5 → keep;
-`placeholder`/`uuid`/`hexhash` → drop (the UUID/hex/prose exclusions are decided by
-this classifier IN the pipe — never by reading the value). The "ordinary prose"
-exclusion is entropy-mechanical: prose scores <3.5 and falls out of the gate.
+`placeholder`/`uuid`/`hexhash` → drop (all decided by the classifier IN the pipe —
+never by reading the value). **Prose/identifier exclusion is a soft signal, not a
+guarantee:** the ≥3.5 gate catches most prose, but a long random-looking identifier
+can exceed it — this is exactly why every Stage-2 hit is capped `needs-check`/serious
+(never `confirmed`, never fatal). A human verifies; the scanner's job is to surface
+the suspicion with its fingerprint + location, not to prove secrecy.
 
-YAML **block scalars** (`key: |`): the value lives on the following lines and has no
-`name=value` shape — skip the perl extractor and feed the first content line of the
-block directly: `sed -n '<first content line>p' <file> | awk '{$1=$1};1' | python3 -c '…same classifier…'`.
-(The values flow file → pipe → python; they never appear as literals and are never echoed.)
+YAML **block scalars** (`key: |`): the value spans the indented lines after the marker
+and has no `name=value` shape — skip the perl extractor and feed the **whole block
+range** through the classifier (each content line scored as one candidate):
+`sed -n '<first content line>,<last content line>p' "<file>" | awk 'NF{$1=$1;print}' | python3 -c '…same classifier…'`.
+Determine the block range by indentation (lines more-indented than the `key:` line).
+Rare and best-effort — most real secrets are single-line assignments caught above.
+(Values flow file → pipe → python; never a literal, never echoed.)
 - Keep if entropy is in a token-shaped range (~≥3.5) AND it is not a UUID, a standard hex hash
   (32/40/64), a stopword/placeholder, or ordinary prose/identifier.
 - **Non-entropy password path:** a short low-diversity value on a `password|passwd|pwd` name
@@ -142,7 +148,7 @@ block directly: `sed -n '<first content line>p' <file> | awk '{$1=$1};1' | pytho
 Decode is bounded (see "Decode bounds"). JWT payload is the one mandatory decode.
 - `sb_secret_` → service-equivalent, **provable-fatal, no decode**.
 - Legacy JWT (`eyJ…`): decode **bounded — print the role claim only, never the payload**:
-  `sed -n '<line>p' <file> | grep -oE 'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+' | head -1 | python3 -c 'import sys,base64,json; p=sys.stdin.read().strip().split(".")[1]; p += "=" * (-len(p) % 4); print(json.loads(base64.urlsafe_b64decode(p)).get("role","<none>"))'`
+  `sed -n '<line>p' "<file>" | grep -oE 'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+' | python3 -c 'import sys,base64,json\nfor tok in sys.stdin.read().split():\n    p=tok.split(".")[1]; p += "=" * (-len(p) % 4)\n    try: print(json.loads(base64.urlsafe_b64decode(p)).get("role","<none>"))\n    except Exception: print("<undecodable>")'`
   (base64url + missing padding handled — plain `base64 -d` fails on unpadded JWT
   payloads; the token flows file → pipe → python, never pasted as a literal).
   `service_role` = high; `anon` → Stage 4. Decoding proves shape/intent, NOT signature validity/expiry/project binding → live
@@ -196,8 +202,11 @@ families:
 # CAN collide — dedupe is advisory, treat each fingerprint as "≥1 exposure".
 # ERE rules:
 git log -p --all --full-history | grep -oE '<Stage-1 prefix regex>' | awk '{ print substr($0,1,16) "…len" length($0) }' | sort -u
-# PCRE rules ("(?"-rules) use the same heredoc-regex perl runner over the log stream:
-git log -p --all --full-history | RE_FILE="$REF" perl -nle 'BEGIN{open F,"<",$ENV{RE_FILE};$re=<F>;chomp $re} while (/$re/g) { print substr($&,0,16) . "…len" . length($&) }' | sort -u
+# PCRE rules ("(?"-rules) over the log stream (self-contained heredoc REF):
+REF="$(mktemp)"; cat > "$REF" <<'RE'
+<Stage-1 PCRE rule regex>
+RE
+git log -p --all --full-history | RE_FILE="$REF" perl -nle 'BEGIN{open F,"<",$ENV{RE_FILE};$re=<F>;chomp $re} while (/$re/g) { print substr($&,0,16) . "…len" . length($&) }' | sort -u; rm -f "$REF"
 # family 2 — Stage-2 generic name=value assignments (fingerprint = name + first 4 value
 # chars; length varies with the name — it is a locator, not an identity; entropy-gating
 # history hits is impossible without the raw value, so tag them needs-check):
