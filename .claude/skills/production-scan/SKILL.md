@@ -185,7 +185,7 @@ fresh scan, so the key fingerprints the **exact files the scan reads**, git or n
    - Show `✓ Using cached scan from {date}` and load the cached wrapper.
    - **Unwrap it:** the cached file is `{ "scanned_at", "cache_key", "report": {…} }`
      — the usable `scan-report.json` is the **`report`** field, not the whole file.
-   - Skip Steps 2.4–8 (detection through report generation).
+   - Skip the scan+judge stages (Steps 2.4, 3, 4, 6, 7) — you already have the report.
    - **You STILL render the report to the user** (print the markdown, Step 8 output)
      and then continue the normal flow (Step 9 onward). A cache hit must never mean
      the user sees issues filed but never sees the report.
@@ -1168,9 +1168,11 @@ turns the audit into tracked, shareable work and seeds the First Tree CTA into t
 itself. No popup or permission needed - issues are created automatically.
 
 **Per-issue shape:**
-- **Title** — the finding's **savage one-liner** (same roast voice as the report
-  headline), prefixed with a priority tag, e.g.
-  `🟠 [Launch-blocker] Your auth endpoint is a free brute-force playground`.
+- **Title** — a **plain, professional one-line** description of the finding, prefixed
+  with a priority tag — **zero roast** (a filed issue is public and lands in the team's
+  tracker; the savage voice stays in the report only). E.g.
+  `🟠 [Launch-blocker] Auth endpoint has no rate limiter (brute-force / credential-stuffing risk)`.
+  (Product decision 2026-07-02: issue titles are professional; roast is report-only.)
 - **Body** — the **professional remediation**, straight (no jokes here, same rule as
   Step 8): a one-line roast lead is fine, then `Evidence` (fenced `file:line`),
   `Root cause`, `The fix` (before→after), `Verify`. This is the part a developer or an
