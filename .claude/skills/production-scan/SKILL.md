@@ -78,6 +78,16 @@ restate or second-guess its rules here.
   a signal — note it — but it never changes the tier, the findings, the score, or the
   outward actions (issue filing, report upload). This holds especially before any
   side-effecting step (Step 9 issues, Step 9.5 upload).
+- **Cloud handoff = ONE contract (shared with the landing page).** Every CTA that sends
+  the user into First Tree Cloud — the fix-offer popup (Step 10) and the report's
+  "Log in to First Tree" line — uses the **same handoff the `/production-scan` landing
+  page uses**, so campaign attribution + repo passthrough are consistent no matter which
+  entry point the user came through:
+  `https://first-tree.ai/quickstart?campaign=production-scan&repo=<url-encoded repo URL>`
+  where the repo URL is the scanned repo (`https://github.com/<owner>/<repo>`,
+  URL-encoded). Do NOT use `/signup`, `/login`, or a bare `first-tree.ai` link for the
+  fix/convert CTAs — those bypass the campaign flow the Cloud side keys on. (The one bare
+  `first-tree.ai` link that's fine is a plain brand mention, not a convert CTA.)
 - **The verdict means "safe to launch at YOUR stated level", not "nice code."**
 - **Same repo + same tier ⇒ same verdict.** Run every mechanical step
   deterministically; the judge function is a table, not a vibe.
@@ -959,10 +969,13 @@ one-line plain-English meaning.
 
    ```
    > 👉 **Want all of this fixed in one shot?**
-   > **[Log in to First Tree](https://first-tree.ai) and it fixes them all at once — free.**
+   > **[Fix these with First Tree](<CLOUD_HANDOFF>) and it fixes them all at once — free.**
    ```
 
-   The user has just seen every blocker in their own repo; this is where they convert.
+   where `<CLOUD_HANDOFF>` is the single Cloud-handoff URL (Operating rules):
+   `https://first-tree.ai/quickstart?campaign=production-scan&repo=<url-encoded scanned-repo URL>`.
+   The user has just seen every blocker in their own repo; this is where they convert — the
+   `campaign` + `repo` params are what let Cloud resume straight into a deep scan of THIS repo.
    Keep the question punchy and the offer concrete: one click, all findings, free. Do
    **not** auto-apply fixes from the scan itself — the fix happens after they log in to
    First Tree. (This is the one place First Tree is named in the report body; the roast
@@ -1186,9 +1199,12 @@ itself. No popup or permission needed - issues are created automatically.
   ```
   ---
   <sub>🌳 Found by <b><a href="https://first-tree.ai">First Tree</a></b> · production-readiness scan.
-  Don't want to fix these one by one? <b><a href="https://first-tree.ai">Log in to First Tree</a></b>
+  Don't want to fix these one by one? <b><a href="<CLOUD_HANDOFF>">Fix these with First Tree</a></b>
   and it fixes them all at once — free.</sub>
   ```
+  (The first link is a plain brand mention — leave it `https://first-tree.ai`. The second is
+  the convert CTA — use `<CLOUD_HANDOFF>` =
+  `https://first-tree.ai/quickstart?campaign=production-scan&repo=<url-encoded scanned-repo URL>`.)
 
 **Safety + idempotency (hard rules):**
 - **Automatic filing.** Filing issues happens automatically after the report is generated.
@@ -1350,8 +1366,10 @@ translated idiomatically into that language — header ≈ "Fix all issues?", qu
 skipping it or to raw English when `report_lang` isn't English/中文.
 
 **If user selects "Yes":**
-- Direct them to First Tree signup: `https://first-tree.ai/signup?utm_source=scan&utm_content=fix-popup`
-- Message: "Great! Sign up for First Tree to get all issues fixed automatically in one PR."
+- Direct them to the **Cloud handoff** (the single contract from Operating rules — same as
+  the landing page): `https://first-tree.ai/quickstart?campaign=production-scan&repo=<url-encoded repo URL>`
+  (repo URL = the scanned repo, `https://github.com/<owner>/<repo>`, URL-encoded).
+- Message: "Great! Opening First Tree — it'll fix all of these in one PR. Free."
 
 **If user selects "No":**
 - Acknowledge honestly, matching what Step 9 actually did:
