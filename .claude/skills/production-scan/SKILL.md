@@ -150,9 +150,11 @@ fresh scan, so the key fingerprints the **exact files the scan reads**, git or n
      fi
    } | LC_ALL=C sort -z -u | while IFS= read -r -d '' f; do
          printf '%s\0' "$f"                          # path, NUL-framed
-         if [ -f "$f" ]; then shasum -a 256 "$f" | cut -d' ' -f1; else echo ABSENT; fi
-       done | shasum -a 256 | cut -c1-16 )
-   CALIB=$(printf '%s' "<scale>|<data>|<stage>|<type>|<report_lang>" | shasum -a 256 | cut -c1-8)
+         # git/find emit repo-relative paths; the "./" prefix makes leading-dash
+         # names safe for both `test -f` and `shasum` (no --/option-parsing trap)
+         if [ -f "./$f" ]; then shasum -a 256 "./$f" | cut -d' ' -f1; else echo ABSENT; fi
+       done | shasum -a 256 | cut -c1-32 )   # 128-bit fingerprint (collision-safe headroom)
+   CALIB=$(printf '%s' "<scale>|<data>|<stage>|<type>|<report_lang>" | shasum -a 256 | cut -c1-16)
    cache_key="${owner}-${repo}-${WT}-${CALIB}-${scan_depth}"
    ```
    Notes:
