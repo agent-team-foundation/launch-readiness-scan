@@ -197,8 +197,6 @@ Notes:
   Precisely: an observability finding at Launch-ready is **capped at `minor`**, so by the SKILL.md
   verdict function it can cost a *perfect* "Ready to launch" (→ Almost there) but can **never** floor
   the verdict at "Not yet" or "Do not launch". "Advisory" = severity-capped, NOT verdict-invisible.
-  A missing Sentry never floors the verdict (never Not yet / Do not launch); as a `minor` it costs
-  a perfect "Ready to launch" (→ Almost there).
 - **`needs-check` findings are emitted at their cell severity** (mostly `minor`, up to `serious` at
   Scale) and handled by the existing verdict function: a `minor` blocks a clean Ready
   (→ Almost-there), a `serious` floors at Not-yet. There is **no separate "Unknown" verdict input
@@ -299,25 +297,23 @@ Emit **one absence finding per deployable service** so re-runs are deterministic
 - `repo:0 — out-of-repo verification required: deploy env (Vercel/Fly/Railway) has SENTRY_DSN set in prod` · needs-check (A7)
 - `repo:0 — out-of-repo verification required: an uptime monitor (UptimeRobot / Better Stack) pings your health endpoint` · needs-check (E1)
 
-Fix wording adapts to comm level (Q5: senior → file:line + exact fix; non-technical → plain).
-
-| Finding | Fix (non-technical) | Fix (senior) |
-| --- | --- | --- |
-| A1 no error tracking | "Right now, if your app crashes for a user, you'll never find out. Add Sentry — it emails you when something breaks." | "Add a server-capable error tracker (`@sentry/node` / `sentry-sdk`), `Sentry.init({ dsn: process.env.SENTRY_DSN })` at boot, and wire the framework error handler." |
-| A2 dead dep | "Sentry is installed but switched off — turn it on so it actually catches errors." | "Wire `Sentry.init()` at process start; dep present, init not found (verify it isn't aliased/wrapped)." |
-| A3 hardcoded DSN | "Your Sentry address is in the code. It's not a password (safe to be public), but it's tidier to move it into a setting." | "Move the DSN to `process.env.SENTRY_DSN` for config cleanliness. It's a public client identifier — no rotation/breach (a real provider token → secrets)." |
-| A4 disabled init | "Sentry looks turned off in your settings — make sure it's actually running in production." | "`enabled:false`/empty DSN/`tracesSampleRate:0`/dev-only guard — confirm it's active in prod." |
-| A5 handler not wired | "Sentry is on but not connected to your web server, so crashes still slip by — connect it." | "Mount `Sentry.setupExpressErrorHandler(app)` after routes (Express) or add `instrumentation.ts` + `onRequestError` (Next.js); init alone doesn't capture uncaught errors." |
-| A6 one-side init | "Sentry covers only part of your app — make sure both the front and back ends report errors." | "Add the missing side's init (`instrumentation.ts` / `hooks.server.ts` for server; client config for browser)." |
-| B0 no logging | "Your server keeps no record of what happens — add a logger so you have something to look at when it breaks." | "Add a leveled logger (`pino`/`winston` or stdlib `logging`) and log at request/error boundaries." |
-| B1 console.log only | "Your server uses basic print statements — a proper logger lets you search and filter what happened." | "Replace raw `console.log` in server files with `pino`/`winston` (or stdlib `logging`/`structlog`). `console.error`/`warn` already count as leveled." |
-| B3 not structured | "Your logs are plain text — switching to a structured (JSON) format makes them searchable as you grow." | "Configure a JSON formatter (`winston.format.json()` / `python-json-logger` / `structlog` JSON renderer)." |
-| C1/C2/C3 health | "Add a simple 'is it alive' page, and a 'is it ready' page that checks your database — so your host knows when you're really down." | "Keep liveness shallow (200); add a readiness route that pings critical deps (DB/cache/queue) with timeouts and a 503 failure path. No DB access in liveness." |
-| C4 readiness gap | "Your readiness check looks at the database but not your other services — check those too." | "Extend readiness to cover the queue/cache/broker/upstream the service needs." |
-| C5 no timeout | "Your health check could hang if a service is slow — give it a time limit and a clear 'down' answer." | "Add a timeout to each dependency ping and return 503 on failure." |
-| D1 no tracing | "There's no performance tracing — optional now, useful once you have real traffic." | "Add `@opentelemetry/sdk-node` or a vendor APM if you need request tracing (repo-managed; agents/sidecars are also valid runtime sources)." |
-| D2 APM not init | "A tracing tool is installed but not started — turn it on if you want traces." | "Initialize the SDK (`new NodeSDK().start()` / preload flag / env auto-instrumentation)." |
-| A7/D3/E1 out-of-repo | "I can't see your dashboards from the code — log in and confirm alerts are on, the key is set in production, and something is watching your uptime." | "Verify DSN set in prod env + ≥1 alert rule + an uptime monitor on the health route (out-of-repo)." |
+| Finding | Fix |
+| --- | --- |
+| A1 no error tracking | "Add a server-capable error tracker (`@sentry/node` / `sentry-sdk`), `Sentry.init({ dsn: process.env.SENTRY_DSN })` at boot, and wire the framework error handler." |
+| A2 dead dep | "Wire `Sentry.init()` at process start; dep present, init not found (verify it isn't aliased/wrapped)." |
+| A3 hardcoded DSN | "Move the DSN to `process.env.SENTRY_DSN` for config cleanliness. It's a public client identifier — no rotation/breach (a real provider token → secrets)." |
+| A4 disabled init | "`enabled:false`/empty DSN/`tracesSampleRate:0`/dev-only guard — confirm it's active in prod." |
+| A5 handler not wired | "Mount `Sentry.setupExpressErrorHandler(app)` after routes (Express) or add `instrumentation.ts` + `onRequestError` (Next.js); init alone doesn't capture uncaught errors." |
+| A6 one-side init | "Add the missing side's init (`instrumentation.ts` / `hooks.server.ts` for server; client config for browser)." |
+| B0 no logging | "Add a leveled logger (`pino`/`winston` or stdlib `logging`) and log at request/error boundaries." |
+| B1 console.log only | "Replace raw `console.log` in server files with `pino`/`winston` (or stdlib `logging`/`structlog`). `console.error`/`warn` already count as leveled." |
+| B3 not structured | "Configure a JSON formatter (`winston.format.json()` / `python-json-logger` / `structlog` JSON renderer)." |
+| C1/C2/C3 health | "Keep liveness shallow (200); add a readiness route that pings critical deps (DB/cache/queue) with timeouts and a 503 failure path. No DB access in liveness." |
+| C4 readiness gap | "Extend readiness to cover the queue/cache/broker/upstream the service needs." |
+| C5 no timeout | "Add a timeout to each dependency ping and return 503 on failure." |
+| D1 no tracing | "Add `@opentelemetry/sdk-node` or a vendor APM if you need request tracing (repo-managed; agents/sidecars are also valid runtime sources)." |
+| D2 APM not init | "Initialize the SDK (`new NodeSDK().start()` / preload flag / env auto-instrumentation)." |
+| A7/D3/E1 out-of-repo | "Verify DSN set in prod env + ≥1 alert rule + an uptime monitor on the health route (out-of-repo)." |
 
 **Honesty floor:** no observability finding is `fatal`. `needs-check` rows (A2, A4, A6, B1, B3, C1,
 C4, C5, D2, and all out-of-repo A7/D3/E1) are reported as "likely / couldn't verify — check X" and

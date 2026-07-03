@@ -334,19 +334,17 @@ file instantiating the server (`express()`, `createServer`, `Fastify()`, `new Ko
 Emit **exactly one absence finding per detected app root** (a monorepo with three Express apps
 lacking a converting error path → three findings, one per root) so re-runs are deterministic.
 
-Fix wording adapts to comm level (Q5: senior → file:line + exact fix; non-technical → plain).
-
-| Finding | Evidence example | Fix (senior) | Fix (non-technical) |
-| --- | --- | --- | --- |
-| Stack / internals to client | `routes/api.ts:88 — caught err.stack returned in res.json (catch e)` · confirmed | Return a generic message + log the stack server-side; never serialize the caught exception | "Don't send the raw error to users — show 'Something went wrong' and keep the details in your logs." |
-| Floating promise (hot path) | `routes/checkout.ts:30 — void chargeCard() in route handler; rejection unhandled` · confirmed | `await` it (or `.catch` + handle); `void` is not a fix | "This payment runs without checking if it failed and can crash your server — add `await` so it waits and catches errors." |
-| Un-awaited coroutine (Python) | `worker.py:19 — sync_orders() coroutine called without await; body never runs` · confirmed | `await sync_orders()` or `asyncio.create_task(...)` keeping a reference | "This task never actually runs — it needs `await`." |
-| Optional-chaining crash | `ui/Cart.tsx:15 — (cart?.items).length throws when cart is undefined` · confirmed | Chain through: `cart?.items?.length`, or guard first | "If this data is missing the page crashes — handle the empty case." |
-| Swallow-and-continue global handler | `server.ts:8 — uncaughtException handler logs but does not exit/restart` · confirmed | Log → graceful shutdown → supervisor restart; don't continue with corrupt state | "After a serious crash the server keeps running broken — let it restart cleanly instead." |
-| No root Error Boundary | `src/App.tsx:0 — no Error Boundary / global-error.tsx near root (searched: src/**, app/**)` · needs-check | Wrap the tree in `react-error-boundary` or add `app/global-error.tsx` (try/catch can't catch render-phase throws) | "Add a fallback screen so one broken component doesn't blank out the whole app." |
-| Swallowed exception | `jobs/sync.py:51 — except Exception: pass (no log/rethrow/recovery)` · confirmed | Log + rethrow, or recover explicitly; at a boundary, convert to a controlled failure | "Don't silently ignore errors here — at least log them so you know when this breaks." |
-| Over-broad / bare except | `worker.py:12 — bare except: also catches KeyboardInterrupt/SystemExit` · confirmed | Catch a specific type, or `except Exception` only at a boundary that logs+converts; in JS, `if (!(e instanceof X)) throw e` | "Catch the specific error you expect, not everything — this hides real bugs." |
-| No timeout on network call | `client.py:9 — requests.get() has no timeout (can hang forever)` · confirmed | `requests.get(url, timeout=5)`; for `fetch`, pass `AbortSignal.timeout(5000)` (fetch has no `timeout` option) | "Add a time limit to this request so the app doesn't freeze if the other server is slow." |
+| Finding | Evidence example | Fix |
+| --- | --- | --- |
+| Stack / internals to client | `routes/api.ts:88 — caught err.stack returned in res.json (catch e)` · confirmed | Return a generic message + log the stack server-side; never serialize the caught exception |
+| Floating promise (hot path) | `routes/checkout.ts:30 — void chargeCard() in route handler; rejection unhandled` · confirmed | `await` it (or `.catch` + handle); `void` is not a fix |
+| Un-awaited coroutine (Python) | `worker.py:19 — sync_orders() coroutine called without await; body never runs` · confirmed | `await sync_orders()` or `asyncio.create_task(...)` keeping a reference |
+| Optional-chaining crash | `ui/Cart.tsx:15 — (cart?.items).length throws when cart is undefined` · confirmed | Chain through: `cart?.items?.length`, or guard first |
+| Swallow-and-continue global handler | `server.ts:8 — uncaughtException handler logs but does not exit/restart` · confirmed | Log → graceful shutdown → supervisor restart; don't continue with corrupt state |
+| No root Error Boundary | `src/App.tsx:0 — no Error Boundary / global-error.tsx near root (searched: src/**, app/**)` · needs-check | Wrap the tree in `react-error-boundary` or add `app/global-error.tsx` (try/catch can't catch render-phase throws) |
+| Swallowed exception | `jobs/sync.py:51 — except Exception: pass (no log/rethrow/recovery)` · confirmed | Log + rethrow, or recover explicitly; at a boundary, convert to a controlled failure |
+| Over-broad / bare except | `worker.py:12 — bare except: also catches KeyboardInterrupt/SystemExit` · confirmed | Catch a specific type, or `except Exception` only at a boundary that logs+converts; in JS, `if (!(e instanceof X)) throw e` |
+| No timeout on network call | `client.py:9 — requests.get() has no timeout (can hang forever)` · confirmed | `requests.get(url, timeout=5)`; for `fetch`, pass `AbortSignal.timeout(5000)` (fetch has no `timeout` option) |
 
 **Not emitted by this module** (detected here but owned elsewhere — cross-reference, never a
 `findings[]` row): *error path logs sensitive data* (`req.body`/headers/exception w/ secrets) →

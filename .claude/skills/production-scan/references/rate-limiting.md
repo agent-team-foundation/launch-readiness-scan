@@ -279,7 +279,7 @@ Evidence examples:
 - `lib/limit.ts:4 — limiter keyed on raw x-forwarded-for with no trusted-proxy config (attacker rotates the header)` · confirmed
 - `repo:0 — out-of-repo verification required: rate limit on auth/OTP/LLM routes (Cloudflare/Vercel edge)` · needs-check
 
-**Fix (one line, at the user's communication level from Q5).** The concrete fix is picked from the
+**Fix (one line).** The concrete fix is picked from the
 deployment: **Cloudflare** → a rate-limiting rule in the dashboard/`wrangler` + an in-worker KV or
 Durable-Object per-IP counter; **Vercel/Next** → Vercel Firewall rule + `@upstash/ratelimit` on the
 route handler; **Express/Fastify** → `express-rate-limit` / `rate-limiter-flexible` on the router;
@@ -288,17 +288,17 @@ route handler; **Express/Fastify** → `express-rate-limit` / `rate-limiter-flex
 **request limiter** here — per-user usage quotas and provider spend caps are `ai-integration`
 C1/C2's fix (cross-reference, don't prescribe them in an R3 row).
 
-| Finding | Non-technical | Senior |
-| --- | --- | --- |
-| R1 auth, no limiter | "Anyone can hammer your login/reset/code endpoint as fast as they like — that's how passwords get brute-forced and accounts enumerated. Add a limit per user and per IP." | "Mount `express-rate-limit`/`@upstash/ratelimit`/`slowapi`/`Rack::Attack` on the auth routes, per-IP **and** per-account; add a Cloudflare/Vercel edge rule as defence-in-depth. Verify it dominates the route and runs before the work." |
-| R2 send, no caps | "Nothing stops someone triggering thousands of texts/emails through your app — they run up your bill (toll fraud) or spam a victim. Cap it per IP, per account, and overall." | "Per-IP + per-account + global send caps on the SMS/email route; add a provider spend cap and a billing alert. Per-IP defeats one attacker, per-account defeats victim-billing, global caps the bill." |
-| R3 LLM, no limiter | "One person (or a bot in a loop) can hammer your AI endpoint as fast as they like and drain your budget in minutes. Add a request limit." | "Mount a per-IP + per-account limiter on the model route. A `while(true)` on an unthrottled `/api/chat` is the budget bomb. (Per-user usage quotas / provider spend caps are the ai-integration C1/C2 fix — see that finding.)" |
-| R5 client counter | "Your rate limit is a number the user's own browser sends — they just change it. The count has to live on your server where they can't touch it." | "Server-authoritative counter (Redis/Upstash keyed on account+IP), decremented server-side; never read the attempt count from `req.body`/a header/`localStorage`. A client-fed limit is worse than none." |
-| R6 spoofable key | "Your limit is keyed on an address header the attacker can fake on every request, so it never actually limits anyone. Key it on something they can't change." | "Set `trust proxy` to the real proxy count / a trusted-proxy allowlist so `req.ip` is the true client IP; don't key on raw `X-Forwarded-For`. Combine with a per-account key." |
-| R7 in-memory store | "Your limit is remembered only inside one server process — on serverless/multiple servers it resets constantly, so it barely limits anything in production. Use a shared store." | "Move the counter to Redis/Upstash (shared, durable across cold starts/instances); an in-memory `Map` / default `express-rate-limit` store is per-process and near-useless under scale-out." |
-| R8 world-writable store | "Your limit counter is stored where the user can edit it — they just reset it to zero. Store it somewhere only your server can write." | "Move counters off the public table/collection to a private schema / Upstash / server-only store; a Supabase public table or client-writable Firestore doc lets the user reset their own bucket via the API." |
-| R9 edge-only | "Your site-wide traffic cap doesn't stop someone targeting one account (e.g. OTP-bombing one phone) across many addresses. Add a per-account limit inside the app." | "Edge per-IP throttling ≠ per-account cap; add an in-app per-account limiter on auth/OTP where the identity is known. Keep the edge rule as the outer layer." |
-| R10 off-repo | "I couldn't find any rate limiting in your code for these sensitive endpoints. It might be set up at your host (Cloudflare/Vercel) — please confirm it, because if it's not there, these are wide open." | "No in-repo limiter or committed edge config found on the auth/OTP/LLM routes — verify a Cloudflare/Vercel/nginx rate rule actually covers them; if not, add one per R1–R3." |
+| Finding | Fix |
+| --- | --- |
+| R1 auth, no limiter | "Mount `express-rate-limit`/`@upstash/ratelimit`/`slowapi`/`Rack::Attack` on the auth routes, per-IP **and** per-account; add a Cloudflare/Vercel edge rule as defence-in-depth. Verify it dominates the route and runs before the work." |
+| R2 send, no caps | "Per-IP + per-account + global send caps on the SMS/email route; add a provider spend cap and a billing alert. Per-IP defeats one attacker, per-account defeats victim-billing, global caps the bill." |
+| R3 LLM, no limiter | "Mount a per-IP + per-account limiter on the model route. A `while(true)` on an unthrottled `/api/chat` is the budget bomb. (Per-user usage quotas / provider spend caps are the ai-integration C1/C2 fix — see that finding.)" |
+| R5 client counter | "Server-authoritative counter (Redis/Upstash keyed on account+IP), decremented server-side; never read the attempt count from `req.body`/a header/`localStorage`. A client-fed limit is worse than none." |
+| R6 spoofable key | "Set `trust proxy` to the real proxy count / a trusted-proxy allowlist so `req.ip` is the true client IP; don't key on raw `X-Forwarded-For`. Combine with a per-account key." |
+| R7 in-memory store | "Move the counter to Redis/Upstash (shared, durable across cold starts/instances); an in-memory `Map` / default `express-rate-limit` store is per-process and near-useless under scale-out." |
+| R8 world-writable store | "Move counters off the public table/collection to a private schema / Upstash / server-only store; a Supabase public table or client-writable Firestore doc lets the user reset their own bucket via the API." |
+| R9 edge-only | "Edge per-IP throttling ≠ per-account cap; add an in-app per-account limiter on auth/OTP where the identity is known. Keep the edge rule as the outer layer." |
+| R10 off-repo | "No in-repo limiter or committed edge config found on the auth/OTP/LLM routes — verify a Cloudflare/Vercel/nginx rate rule actually covers them; if not, add one per R1–R3." |
 
 The emit gate is structural (abuse-prone endpoint + no server-authoritative limiter dominating it, OR
 a client-defeatable limiter) — not a numeric float — so two runs of the same repo at the same tier
