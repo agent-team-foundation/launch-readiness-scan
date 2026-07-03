@@ -106,6 +106,10 @@ be parameterized — exonerate only with an allowlist, never with placeholders.
 
 ### B. XSS — autoescaping covers TEXT context only; "React/Vue ⇒ safe" is a FALSE exoneration
 
+**Ownership boundary:** when the untrusted value reaching the HTML/DOM sink is **model output**
+(LLM response), the render finding is `ai-integration`'s (its E1–E3) — cross-reference its id and
+do NOT emit a B row for the same sink. B owns every non-model-output untrusted source.
+
 Sources include stored data re-rendered, not just the current request.
 
 | # | Sink / context | Tag | Fire when | Exonerate when |
@@ -270,7 +274,7 @@ Cite **source + sink + sanitizer-absence** in the pinned shape `"<path>:<line> �
 `confidence` flag (for a same-line case the sink line carries all three). Never paste the raw input
 value. Confidence is **not** a blanket per-section tag:
 - `confirmed` only when source→sink→no-sanitizer is fully visible: A/A′, B, C, G/H, **F1**.
-- `needs-check` for D, E, **F2**, and any A–H case crossing an unresolved boundary.
+- `needs-check` for D, **F2**, and any A–H case crossing an unresolved boundary.
 
 **Exactly one `confidence` per finding (SKILL.md Step 5).** A finding carries a single enum — never
 "confirmed; runtime needs-check". The classic temptation here is **F1**: "raw req.body reaches
@@ -283,7 +287,7 @@ actionable* (they are not, for F).
 
 **Deterministic `id` + canonical `rule` (SKILL.md Step 5).** `id =
 "input-data-safety-<check>-<normalized-anchor>"` (anchor = evidence `path:line`, non-alphanumerics →
-`_`, e.g. `input-data-safety-a1-app_py_88`, `input-data-safety-e1-repo_0`). The `rule` is the exact
+`_`, e.g. `input-data-safety-a1-app_py_88`, `input-data-safety-f2-repo_0`). The `rule` is the exact
 canonical one-liner below for the finding type — same type ⇒ byte-identical `rule` across runs:
 
 | check | `rule` (canonical one-liner) |
@@ -300,8 +304,8 @@ canonical one-liner below for the finding type — same type ⇒ byte-identical 
 | F2 | `Verify a logged object carries no PII before shipping; redact or log an id instead` |
 
 **Absence / out-of-repo evidence uses a deterministic sentinel, never pathless free text:**
-- a missing in-repo control anchored to the protected handler: cite that handler's `path:line` with
-  the absence + searched scope in the description (E example below).
+- a missing in-repo control anchored to the affected handler: cite that handler's `path:line` with
+  the absence + searched scope in the description (D-style absence checks anchor the mutation handler).
 - a fact verifiable only off-repo (edge limiter, prod log execution/retention): `repo:0 —
   out-of-repo verification required: <what to check>`. One sentinel per anchor so re-runs match.
 

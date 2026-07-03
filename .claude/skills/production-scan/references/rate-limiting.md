@@ -24,6 +24,13 @@ limit" fact).**
   this module** — it may mention rate limiting in prose but **must NOT emit a `findings[]` row**; it
   cross-references this module's finding `id` (`rate-limiting-<check>-<anchor>`). Exactly one module
   emits the rate-limit verdict per endpoint.
+- **One row per endpoint (precedence — never two R rows for the same endpoint).** If a limiter is
+  PRESENT but defective, emit only the most severe applicable defect row, in this order:
+  **R5 > R8 > R6 > R7**. If NO limiter covers the endpoint, emit exactly one absence row by endpoint
+  class: **R2 > R1 > R3 > R4** (an OTP/verification send is R2, not R1+R2 — the money-send class
+  wins). When a repo-visible edge rule exists but the in-app per-account cap is missing, emit **R9
+  instead of** an absence row. **R10 fires only when no other R row fired for that endpoint** — it is
+  the fallback, never an addition. Different endpoints each get their own row as normal.
 - **Boundary with `auth`:** `auth` owns *whether an endpoint is authenticated at all* (B1 unguarded
   handler). This module owns *whether a reachable endpoint can be hammered* — the two stack: an
   endpoint can be correctly authenticated (auth passes) and still be brute-forceable/cost-bombable
@@ -269,7 +276,7 @@ Evidence examples:
 - `app/api/auth/device/start/route.ts:3 — POST device-flow start has no rate limiter (searched: handler, router, global middleware, wrangler/vercel edge config); one while(true) drains the Device Flow quota` · needs-check
 - `app/api/otp/verify/route.ts:2 — OTP verify limit read from req.json().attemptsRemaining (client-supplied counter, trivially bypassed)` · confirmed
 - `api/sms/send.ts:8 — Twilio messages.create with no per-IP/per-account/global cap (SMS toll-fraud surface)` · needs-check
-- `app/api/chat/route.ts:5 — openai.chat.completions.create on a public route, no per-user quota / limiter (budget drain)` · needs-check
+- `app/api/chat/route.ts:5 — openai.chat.completions.create on a public route, no request limiter (budget drain; spend accounting → ai-integration C1)` · needs-check
 - `lib/limit.ts:4 — limiter keyed on raw x-forwarded-for with no trusted-proxy config (attacker rotates the header)` · confirmed
 - `repo:0 — out-of-repo verification required: rate limit on auth/OTP/LLM routes (Cloudflare/Vercel edge)` · needs-check
 
@@ -278,14 +285,15 @@ deployment: **Cloudflare** → a rate-limiting rule in the dashboard/`wrangler` 
 Durable-Object per-IP counter; **Vercel/Next** → Vercel Firewall rule + `@upstash/ratelimit` on the
 route handler; **Express/Fastify** → `express-rate-limit` / `rate-limiter-flexible` on the router;
 **FastAPI** → `slowapi`; **Django/DRF** → throttle classes / `django-ratelimit`; **Rails** →
-`Rack::Attack`. Auth & OTP need **per-IP AND per-account**; SMS/email add a **global** cap; LLM adds a
-**per-user usage quota with a hard cap** (plus a provider-side spending cap and a billing alert).
+`Rack::Attack`. Auth & OTP need **per-IP AND per-account**; SMS/email add a **global** cap; LLM routes get a
+**request limiter** here — per-user usage quotas and provider spend caps are `ai-integration`
+C1/C2's fix (cross-reference, don't prescribe them in an R3 row).
 
 | Finding | Non-technical | Senior |
 | --- | --- | --- |
 | R1 auth, no limiter | "Anyone can hammer your login/reset/code endpoint as fast as they like — that's how passwords get brute-forced and accounts enumerated. Add a limit per user and per IP." | "Mount `express-rate-limit`/`@upstash/ratelimit`/`slowapi`/`Rack::Attack` on the auth routes, per-IP **and** per-account; add a Cloudflare/Vercel edge rule as defence-in-depth. Verify it dominates the route and runs before the work." |
 | R2 send, no caps | "Nothing stops someone triggering thousands of texts/emails through your app — they run up your bill (toll fraud) or spam a victim. Cap it per IP, per account, and overall." | "Per-IP + per-account + global send caps on the SMS/email route; add a provider spend cap and a billing alert. Per-IP defeats one attacker, per-account defeats victim-billing, global caps the bill." |
-| R3 LLM, no quota | "One person (or a bot in a loop) can drain your entire AI budget in minutes. Add a per-user usage cap and a hard spending limit at the provider." | "Per-user quota with a hard cap + a limiter on the route; set a hard spending cap at OpenAI/Anthropic and a billing alert. A `while(true)` on an unmetered `/api/chat` is the budget bomb." |
+| R3 LLM, no limiter | "One person (or a bot in a loop) can hammer your AI endpoint as fast as they like and drain your budget in minutes. Add a request limit." | "Mount a per-IP + per-account limiter on the model route. A `while(true)` on an unthrottled `/api/chat` is the budget bomb. (Per-user usage quotas / provider spend caps are the ai-integration C1/C2 fix — see that finding.)" |
 | R5 client counter | "Your rate limit is a number the user's own browser sends — they just change it. The count has to live on your server where they can't touch it." | "Server-authoritative counter (Redis/Upstash keyed on account+IP), decremented server-side; never read the attempt count from `req.body`/a header/`localStorage`. A client-fed limit is worse than none." |
 | R6 spoofable key | "Your limit is keyed on an address header the attacker can fake on every request, so it never actually limits anyone. Key it on something they can't change." | "Set `trust proxy` to the real proxy count / a trusted-proxy allowlist so `req.ip` is the true client IP; don't key on raw `X-Forwarded-For`. Combine with a per-account key." |
 | R7 in-memory store | "Your limit is remembered only inside one server process — on serverless/multiple servers it resets constantly, so it barely limits anything in production. Use a shared store." | "Move the counter to Redis/Upstash (shared, durable across cold starts/instances); an in-memory `Map` / default `express-rate-limit` store is per-process and near-useless under scale-out." |

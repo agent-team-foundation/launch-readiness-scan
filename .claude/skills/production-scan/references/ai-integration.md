@@ -35,6 +35,10 @@ fatal. Two runs of the same repo must agree.
   instructions, D) and the **render** side (model output → HTML/DOM, E) and the **tool-calling guard**
   side (F). When model output reaches a SQL/shell/eval sink, note it in prose and cross-reference the
   `input-data-safety` finding `id`; do not emit a duplicate row.
+- **Mobile surfaces:** when the direct-from-client model call happens in a **mobile app**
+  (React Native / Expo / native), the emitted row is `mobile` **M2**'s (no-backend-proxy on the
+  mobile surface, which enumerates AI hosts) — B1 emits only for **web** clients. Cross-reference
+  the `mobile-m2-<anchor>` id; never emit both for one call site.
 - **Rate limiting on the AI endpoint** (per-IP / per-account request throttle on the route) is owned
   by **`rate-limiting` (R3)**. This module's C is about **provider spend / token caps** (the money
   event), which is distinct and AI-specific — emit C here; if the same route also lacks a request

@@ -351,14 +351,14 @@ maps to exactly ONE dimension; no "or", no "relevant dimension", no judgment):**
 | `observability-*` | Observability |
 | `deploy-config-*` | Deploy Config |
 | `performance-*` | Performance |
-| `rate-limiting-r*` (ALL R1–R10 checks) | Authentication & Access |
-| `ai-integration-b*` (model call from client) | Secrets & Credentials |
-| `ai-integration-c*` (spend/usage caps) | Authentication & Access |
-| `ai-integration-d*` / `-e*` / `-f*` (prompt injection, unsafe render, tool guard) | Input & Data Safety |
-| `mobile-m1*` / `-m2` / `-m7` (token storage, missing proxy, unanalyzable) | Secrets & Credentials |
-| `mobile-m4*` (deep links) | Input & Data Safety |
-| `mobile-m5` (cert pinning) | Deploy Config |
-| `mobile-m6*` (client-trusted identity/gates) | Authentication & Access |
+| `rate-limiting-r1-` … `rate-limiting-r10-` (every R check) | Authentication & Access |
+| `ai-integration-b1-`, `ai-integration-b2-` (model call from client) | Secrets & Credentials |
+| `ai-integration-c1-`, `ai-integration-c2-`, `ai-integration-c3-` (spend/usage caps) | Authentication & Access |
+| `ai-integration-d1-`, `ai-integration-d2-`, `ai-integration-d3-`, `ai-integration-e1-`, `ai-integration-e2-`, `ai-integration-e3-`, `ai-integration-f1-`, `ai-integration-f2-`, `ai-integration-f3-` (prompt injection, unsafe render, tool guard) | Input & Data Safety |
+| `mobile-m1a-`, `mobile-m1b-`, `mobile-m1c-`, `mobile-m1d-`, `mobile-m2-`, `mobile-m7-` (token storage, missing proxy, unanalyzable) | Secrets & Credentials |
+| `mobile-m4a-`, `mobile-m4b-`, `mobile-m4c-` (deep links) | Input & Data Safety |
+| `mobile-m5-` (cert pinning) | Deploy Config |
+| `mobile-m6a-`, `mobile-m6b-`, `mobile-m6c-` (client-trusted identity/gates) | Authentication & Access |
 
 A finding's dimension is decided by its **id prefix via this table** at consolidation
 time — the same finding can never land in different dimensions on different runs.
@@ -433,7 +433,7 @@ counts and the verdict never double-count one fact.
 | Rate limiting / throttle — an endpoint (auth, OTP, LLM/AI proxy, signup, expensive read) with no / bypassable per-IP+per-account+global cap; the "endpoint has no throttle" verdict | `rate-limiting` | rate-limiting table |
 | Missing AI usage / spend cap, prompt injection, unsafe **rendering** of model output (HTML/DOM; model output reaching eval/shell/SQL sinks → `input-data-safety`) | `ai-integration` | ai-integration table |
 | AI-provider key exposure | jointly-scoped: **`secrets` owns the raw leaked key value** (credential material, its table); **`ai-integration` owns the missing-usage-cap + prompt-injection + unsafe-output** that flow from it | see each table |
-| Mobile secure-token storage, bundled-secret extraction (from the IPA/APK), deep-link validation | `mobile` | mobile table |
+| Mobile secure-token storage, no-backend-proxy architecture, deep-link validation (a bundled secret's raw **value** → `secrets` via M3; mobile AI no-proxy → M2 here, not ai-integration B1) | `mobile` | mobile table |
 
 Rule of thumb: a non-owner module may *mention* the fact in prose for context, but must not
 add a row to `findings[]` for it. When in doubt, the owner emits; the other defers.
