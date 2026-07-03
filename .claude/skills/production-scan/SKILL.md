@@ -586,7 +586,7 @@ re-scans don't clobber):
    | `mustfix` | copied verbatim from the JSON's top-level `mustfix[]` (one entry per finding, every severity; `tag`: fatal→`Critical`, serious→`High`, minor→`Medium`). **>100 findings:** keep the first 100 in severity order (Critical, then High, then Medium; ties by dimension schema order) and add a one-line truncation note to the markdown | ≤100 entries; tag exactly one of the three; **all 7 strings non-empty, ≤4000 each** |
    | `markdown` *(optional)* | the full markdown report | string ≤**200,000 chars** AND total payload ≤**256KB** — drop `markdown` first if either is exceeded |
    | `calibration` / `scanDepth` *(optional)* | `calibration` / `scan_depth` | scanDepth ∈ DEEP\|SHALLOW\|MINIMAL |
-   | `verdictHandle` / `quip` *(optional)* | `verdict_handle` / `verdict_quip` | stored verbatim by the API (no validator rule; keep ≤500 as skill-side discipline) — lets the hosted page adopt the scan's own voice (renderer support tracked website-side) |
+   | `verdictHandle` / `quip` *(optional — always send them)* | `verdict_handle` / `verdict_quip` | **single-line plain text, non-empty when present: `verdictHandle` ≤120 chars (it's the card HEADLINE — a codename, not a paragraph), `quip` ≤500** — no control characters (incl. newlines) or invisible/bidi formatting codepoints (all validator-enforced). The hosted page renders them on the card — codename headline + roast one-liner; a report missing them falls back to neutral copy (the tdoc roast is reserved for the built-in sample ids), so omitting them ships a bland card, not this scan's voice |
 
    ```bash
    curl -X POST <base>/api/reports -H "Content-Type: application/json" -d @.production-scan/api-payload.json
@@ -1240,9 +1240,9 @@ shareable without manual deployment.
 
 - **Same numbers, shared voice fields.** The hosted report reads the same stored data
   as the markdown: the 0–100 scores, dims (with their `barb` lines), the mustfix cards,
-  and — when the renderer adopts them — the payload's `verdictHandle`/`quip`. Numbers are
-  never re-derived; voice surfaces are limited to the fields the payload actually ships
-  (TL;DR roast and hero prose remain markdown-only today).
+  and the payload's `verdictHandle`/`quip` on the card headline and roast line. Numbers
+  are never re-derived; voice surfaces are limited to the fields the payload actually
+  ships (TL;DR roast and hero prose remain markdown-only by design).
 - **Accent = the deployed `/production-scan` visual.** Dark background `#040404`,
   warm-ivory body text, the **rainbow gradient used ONLY on the CTA button** (never on body
   text or headings), typography **Inter** (UI/prose) + **JetBrains Mono** (code / scores /
