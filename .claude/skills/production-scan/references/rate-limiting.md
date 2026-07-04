@@ -1,14 +1,11 @@
 # Rate limiting & abuse prevention (`key: rate-limiting`)
 
-Reference module for the `rate-limiting` vertical. Five sections in the `_TEMPLATE.md` order. Honesty
-rule (`docs/DESIGN.md` §"Statically provable vs. inferred"): a rate limit is a *control that spans the
-repo AND the edge/platform*, so most findings here are **`needs-check` (capped at `serious`)** — the
-limiter may live in Cloudflare/Vercel/nginx config outside the repo. The one thing a static read
-**can** confirm is a limiter that is *present but bypassable* (counter trusted from the client) or a
-limiter counter stored in a **world-writable datastore** — those are `provable` and may reach `fatal`.
+Reference module for the `rate-limiting` vertical. Five sections in the `_TEMPLATE.md` order. Per
+SKILL.md honesty rule (L71-75): findings whose limiter could live at the edge/platform are
+`needs-check` (capped at `serious`); a client-trusted counter or a world-writable counter store is
+statically provable and may reach `fatal`.
 
-Evidence string is the pinned schema verbatim: `"<path>:<line> — <one-line description>"` plus a
-`confidence: confirmed | needs-check` flag. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table).
+Evidence + confidence use the pinned shape from SKILL.md L724-729. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table).
 
 **This is the #1 vibe-coded miss.** AI assistants scaffold auth/OTP/AI-proxy/signup handlers and
 almost never wire a limiter — the tdoc case (a GitHub Device Flow proxy with **zero** throttle) is the
@@ -42,11 +39,9 @@ limit" fact).**
   limiter* this module reads to exonerate/needs-check a route; `deploy-config` owns generic prod/dev
   config split, not the rate-limit verdict.
 
-**Schema is closed (SKILL.md Step 7).** A `findings[]` object has exactly
-`id / severity / confidence / evidence / rule / fix` — nothing else. Pattern tags (`provable` /
-`needs-check`) are **not** emitted fields: `provable` → `confidence: confirmed`, `needs-check` →
-`confidence: needs-check`. No `status`, no separate "explanation" field — fold rationale into
-`evidence` / `fix`.
+Emit the closed `findings[]` schema from SKILL.md Step 7 (`id / severity / confidence / evidence /
+rule / fix`). This module's `provable` / `needs-check` tags map to `confidence` per SKILL.md L731-736
+(`provable` → `confirmed`, `needs-check` → `needs-check`); they are not emitted fields.
 
 ---
 
@@ -145,8 +140,8 @@ endpoint is often a bare loop target with no obvious "auth" name; match the OAut
 
 ## 3. Per-tier severity table
 
-Cells = `fatal | serious | minor | N-A`. Only `confirmed` (`provable`) rows can be `fatal`; every
-`needs-check` row is capped at `serious` at all tiers.
+Cells `fatal|serious|minor|N-A`; only `confirmed` rows fatal, `needs-check` capped at serious (per
+SKILL.md honesty rule).
 
 | Finding | Hobby / Demo | Launch-ready | Scale / Commercial | Confidence |
 | --- | --- | --- | --- | --- |
@@ -166,9 +161,7 @@ Notes:
   E1/E2/E3 defer here and emit no row; if you inherit an older report, collapse those into R1/R2/R3.
 - **Only `provable` rows (R5, R6-raw-header, R8-proven-open) may reach `fatal`.** All absence checks
   (R1–R4, R7, R9, R10) are `needs-check`, **capped at serious**, reported as "likely / couldn't verify
-  — check the edge/platform", never a silent hard-cap. This is the honesty rule: a static read cannot
-  see a Cloudflare rule, so it cannot *prove* a route is unthrottled — but it CAN prove a client-fed
-  counter is a fake.
+  — check the edge/platform", never a silent hard-cap (per SKILL.md honesty rule).
 - **R1/R2/R3 are the high-confidence headline serious cases.** A self-rolled login/OTP/LLM handler
   with no limiter *anywhere in the repo and no committed edge config* is as close to confirmable as an
   absence gets — lead the report with it. It stays a `needs-check` (the edge could save you) but it is

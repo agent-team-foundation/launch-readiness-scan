@@ -1,11 +1,9 @@
 # Auth & access control (`key: auth`)
 
-Reference module for the `auth` vertical. Five sections in the `_TEMPLATE.md` order. Honesty rule
-(`docs/DESIGN.md` §"Statically provable vs. inferred"): only statically-`provable` findings may be
-`fatal`; runtime/dashboard/config-dependent risks are `needs-check`, capped at `serious`.
+Reference module for the `auth` vertical. Five sections in the `_TEMPLATE.md` order. Per SKILL.md
+honesty rule (only `confirmed` findings may be `fatal`; `needs-check` capped at `serious`).
 
-Evidence string is the pinned schema verbatim: `"<path>:<line> — <one-line description>"` plus a
-`confidence: confirmed | needs-check` flag. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table).
+Evidence + confidence use the SKILL.md pinned shape. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table).
 
 **Scope vs `secrets` (ownership matrix, SKILL.md Step 4):**
 - **This vertical is the canonical owner of datastore AUTHORIZATION RULES** — Supabase/Postgres RLS
@@ -177,8 +175,7 @@ match opaque `sb_secret_` keys. Name-prefix grep is secondary. Client-public pre
 
 ## 3. Per-tier severity table
 
-Cells = `fatal | serious | minor | N-A`. Only `confirmed` rows can be `fatal`; every `needs-check`
-row is capped at `serious` at all tiers.
+Cells = `fatal | serious | minor | N-A`; per SKILL.md honesty rule.
 
 | Finding | Hobby / Demo | Launch-ready | Scale / Commercial | Confidence |
 | --- | --- | --- | --- | --- |
@@ -278,12 +275,9 @@ to D1c `needs-check` — a nested match never does.)
 
 ## 5. Evidence + fix
 
-Evidence uses the pinned shape verbatim: `"<path>:<line> — <one-line description>"` + the
-`confidence` flag. **Never put a raw secret value in evidence** (truncate to prefix + `…`). The
-findings object is **closed** (`id / severity / confidence / evidence / rule / fix` only) — there is
-**no separate "explanation" field**. The plain-language "why it matters" goes inside `evidence` (the
-one-line description) and the copy-pasteable remediation inside `fix` — terse, with the exact
-file:line and snippet.
+Evidence + closed findings object per SKILL.md schema; truncate secrets per SKILL.md bounded-evidence
+rule. The plain-language "why it matters" goes inside `evidence` (the one-line description) and the
+copy-pasteable remediation inside `fix` — terse, with the exact file:line and snippet.
 
 | Finding | Evidence example | Copy-pasteable fix |
 | --- | --- | --- |

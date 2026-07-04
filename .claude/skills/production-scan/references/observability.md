@@ -1,22 +1,18 @@
 # Observability
 
-Key: `observability`. Evidence schema (pinned in SKILL.md, reused verbatim):
-`"<path>:<line> — <one-line description>"` plus `confidence: confirmed | needs-check`.
+Key: `observability`. Evidence shape/confidence per SKILL.md evidence schema.
 
 Scope: **error tracking** (Sentry/Bugsnag/Rollbar/Airbrake/Raygun/Honeybadger/sentry-sdk and
 equivalents), **operational logging** (a leveled logger vs raw `console.log`/`print`, or none at
 all), **health-check endpoints** (shallow liveness vs dependency-aware readiness), and
 **APM / tracing** (OpenTelemetry / vendor agents — most advisory).
 
-**Tier scope (set by tiers.md).** Observability findings **gate the verdict at every applicable
-tier** (Launch-ready and Scale) — there is no tier where a finding is emitted yet ignored. What
-changes by tier is the **severity cap**: at **Launch-ready** every finding is **capped at `minor`**
-(so it can cost a *perfect* "Ready to launch" → Almost there, but never floors at "Not yet"/"Do not
-launch"); at **Scale** a finding can reach **`serious`** (→ Not yet). At **Hobby/Demo** the whole
-vertical is **N-A** (nothing emitted). Emit Launch-ready findings as `minor` + the banner
-`"Observability is advisory at Launch-ready — capped at minor: costs a perfect Ready (→ Almost there), never floors at Not yet."` Advisory =
-severity-capped, NOT verdict-invisible. **No
-observability finding is ever `fatal`.**
+**Tier scope (set by tiers.md).** What changes by tier is the **severity cap**: at
+**Launch-ready** every finding is **capped at `minor`**; at **Scale** a finding can reach
+**`serious`**. At **Hobby/Demo** the whole vertical is **N-A** (nothing emitted). Emit Launch-ready
+findings as `minor` + the banner
+`"Observability is advisory at Launch-ready — capped at minor: costs a perfect Ready (→ Almost there), never floors at Not yet."`
+Per SKILL.md honesty rule + verdict function, findings gate at their capped severity; none are fatal.
 
 **Supported languages:** JS/TS and Python have mechanical detectors. For others, emit
 `Observability deep checks: limited — only JS/TS and Python have mechanical detectors; <lang> not analyzed.`
@@ -73,7 +69,7 @@ Ambiguous (framework imported, route wiring unclear) → applies, findings `need
 ## 2. What to look for
 
 Each pattern is `provable` (static read) or `needs-check` (runtime / dashboard / env / deployment
-config — capped at `serious`, never a silent hard-cap). **Nothing here is `fatal`.**
+config). Severity caps per SKILL.md honesty rule; nothing here is fatal.
 
 ### A. Error tracking
 
@@ -166,12 +162,10 @@ Serverless/platform-managed → platform-owned N/A.
 
 ## 3. Per-tier severity table
 
-Cells = `fatal | serious | minor | N-A`. **No row is ever `fatal`.** Findings **gate at every
-applicable tier**; the tier sets the **severity cap** — `minor` at Launch-ready (advisory: still
-gates → at most Almost there, never Not yet), up to `serious` at Scale, and the whole vertical is
-`N-A` at Hobby. By the SKILL.md verdict function an advisory `minor` can cost a *perfect* "Ready to
-launch" (→ Almost there) but can **never** floor at "Not yet" / "Do not launch". Advisory = severity-capped, NOT
-verdict-invisible. **Hobby is whole-vertical N-A**. `needs-check` rows are capped at `serious` and marked †.
+Cells = `fatal | serious | minor | N-A`. **No row is ever `fatal`.** The tier sets the **severity
+cap** — `minor` at Launch-ready, up to `serious` at Scale, and the whole vertical is `N-A` at Hobby;
+findings gate per the SKILL.md verdict function. **Hobby is whole-vertical N-A**. `needs-check` rows
+are capped at `serious` and marked † (= needs-check).
 
 | Finding | Hobby / Demo | Launch-ready (advisory) | Scale / Commercial | Confidence |
 | --- | --- | --- | --- | --- |
@@ -193,15 +187,10 @@ verdict-invisible. **Hobby is whole-vertical N-A**. `needs-check` rows are cappe
 | Out-of-repo / not-observable (A7 alerts+env, D3, E1 uptime) † | N-A | minor | serious | needs-check |
 
 Notes:
-- **Launch-ready is advisory** (every cell `minor`) per tiers.md ("observability advisory").
-  Precisely: an observability finding at Launch-ready is **capped at `minor`**, so by the SKILL.md
-  verdict function it can cost a *perfect* "Ready to launch" (→ Almost there) but can **never** floor
-  the verdict at "Not yet" or "Do not launch". "Advisory" = severity-capped, NOT verdict-invisible.
-- **`needs-check` findings are emitted at their cell severity** (mostly `minor`, up to `serious` at
-  Scale) and handled by the existing verdict function: a `minor` blocks a clean Ready
-  (→ Almost-there), a `serious` floors at Not-yet. There is **no separate "Unknown" verdict input
-  and no `status` field** — "unknown / unverifiable" is conveyed by `confidence: needs-check` plus
-  the evidence text, never by an extra field on the closed `findings[]` object.
+- **Launch-ready is advisory** — every cell capped at `minor` (per tiers.md); it gates per the
+  SKILL.md verdict function.
+- **`needs-check` rows gate at their cell severity** per SKILL.md; "unverifiable" is conveyed by
+  `confidence: needs-check` + evidence text, not a `status` field.
 - **A3 is `minor` at Launch-ready/Scale and `N-A` at Hobby** (the whole vertical is N-A at Hobby),
   self-contained — a Sentry DSN is public by design (it ships in
   client bundles); same reasoning the secrets module applies to Stripe `pk_` / Supabase anon keys.
@@ -270,11 +259,10 @@ never "telemetry confirmed working". No `status` field — the "couldn't verify"
 
 ## 5. Evidence + fix
 
-Evidence = `"<path>:<line> — <one-line description>"` + `confidence: confirmed | needs-check`.
-The `findings[]` object is CLOSED (exactly `id / severity / confidence / evidence / rule / fix`):
-there is **no `status` field**. A `needs-check` item conveys "couldn't verify / unverifiable"
-through `confidence: needs-check` plus the evidence text — never an extra field. For a fact that is
-only verifiable off-repo, the evidence is the deterministic out-of-repo sentinel
+Evidence shape + the closed `findings[]` object (`id / severity / confidence / evidence / rule /
+fix`, no `status` field) and the out-of-repo sentinel form are per SKILL.md — `needs-check` conveys
+"couldn't verify" via `confidence: needs-check` + evidence text. For a fact only verifiable off-repo,
+the evidence is the deterministic out-of-repo sentinel
 `repo:0 — out-of-repo verification required: <what to check>`, never a pathless free-text string.
 
 **Absence-finding citation.** An absence (no SDK, no logger, no health route) has no offending line.
@@ -315,8 +303,7 @@ Emit **one absence finding per deployable service** so re-runs are deterministic
 | D2 APM not init | "Initialize the SDK (`new NodeSDK().start()` / preload flag / env auto-instrumentation)." |
 | A7/D3/E1 out-of-repo | "Verify DSN set in prod env + ≥1 alert rule + an uptime monitor on the health route (out-of-repo)." |
 
-**Honesty floor:** no observability finding is `fatal`. `needs-check` rows (A2, A4, A6, B1, B3, C1,
-C4, C5, D2, and all out-of-repo A7/D3/E1) are reported as "likely / couldn't verify — check X" and
-capped at `serious`; they never silently hard-cap the verdict.
+**Honesty floor** per SKILL.md: no observability finding is `fatal`; the `needs-check` rows (see
+Confidence column) are capped at `serious`.
 
 ---

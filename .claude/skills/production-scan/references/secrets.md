@@ -1,8 +1,8 @@
 # Secrets & credentials (`key: secrets`)
 
-Evidence shape (pinned in SKILL.md, used verbatim): `"<path>:<line> — <one-line description>"`
-plus `confidence: confirmed | needs-check`. **Never put a raw secret in evidence** — truncate to
-prefix + `…` (`sk_live_51H…`); for connection strings cite scheme + host only, never the password.
+Evidence shape + confidence enum: per SKILL.md (evidence schema). **Never put a raw secret in
+evidence** — truncate to prefix + `…` (`sk_live_51H…`); for connection strings cite scheme + host
+only, never the password.
 
 **Provable vs. not.** A live-prefixed, entropy-passing value in a tracked file proves the
 credential material is **exposed in the repo** → `fatal`-eligible (`confidence: confirmed` for the
@@ -90,7 +90,7 @@ apply it the same way (prefix + charset + length + per-rule entropy). `.npmrc` `
 Docker `auth`, kubeconfig `token:`, Azure conn strings are caught by the connection-string / Bearer
 / Stage 2 rules.
 
-### Stage 2 — generic high-entropy assignment (`needs-check`, keyword-gated, capped serious)
+### Stage 2 — generic high-entropy assignment (`needs-check`, keyword-gated)
 
 Regex: `(?i)(api[_-]?key|secret|token|password|passwd|pwd|auth|credential)\s*[:=]\s*['"]?([^'"\s]{8,})['"]?`
 (8-char floor; matches unquoted/env/YAML scalars; apply the name→value rule to YAML block scalars,
@@ -120,8 +120,8 @@ Verdict from the printed pair alone: `candidate` with entropy ≥3.5 → keep;
 `placeholder`/`uuid`/`hexhash` → drop (all decided by the classifier IN the pipe —
 never by reading the value). **Prose/identifier exclusion is a soft signal, not a
 guarantee:** the ≥3.5 gate catches most prose, but a long random-looking identifier
-can exceed it — this is exactly why every Stage-2 hit is capped `needs-check`/serious
-(never `confirmed`, never fatal). A human verifies; the scanner's job is to surface
+can exceed it — this is exactly why every Stage-2 hit is capped per SKILL.md honesty rule.
+A human verifies; the scanner's job is to surface
 the suspicion with its fingerprint + location, not to prove secrecy.
 
 YAML **block scalars** (`key: |`): the value spans the indented lines after the marker
@@ -140,8 +140,8 @@ Rare and best-effort — most real secrets are single-line assignments caught ab
   `cookieSession({ secret: "<literal>" })`, `SECRET_KEY = "<literal>"` — is exposed credential
   material and is caught here (the EXPOSURE). `auth` F1 owns only the orthogonal *weakness* check
   (unset/short/dictionary); a strong hardcoded signing secret is a `secrets` finding, not F1.
-- Stage 2 hits are **always `needs-check`, capped `serious`** — entropy + a name proves *suspicion*,
-  not secrecy or access.
+- Stage 2 hits prove *suspicion* (entropy + a name), not secrecy or access → `needs-check`, capped
+  per SKILL.md honesty rule.
 
 ### Stage 3 — decode-and-reason (service/admin vs public)
 
@@ -209,7 +209,7 @@ RE
 git log -p --all --full-history | RE_FILE="$REF" perl -nle 'BEGIN{open F,"<",$ENV{RE_FILE};$re=<F>;chomp $re} while (/$re/g) { print substr($&,0,16) . "…len" . length($&) }' | sort -u; rm -f "$REF"
 # family 2 — Stage-2 generic name=value assignments (fingerprint = name + first 4 value
 # chars; length varies with the name — it is a locator, not an identity; entropy-gating
-# history hits is impossible without the raw value, so tag them needs-check):
+# history hits is impossible without the raw value):
 git log -p --all --full-history | grep -oiE '(api[_-]?key|secret|token|password|passwd|pwd|auth|credential)[[:space:]]*[:=][[:space:]]*['"'"'"]?[^'"'"'"[:space:]]{8,}' | sed -E -e 's/^(.{0,40}[:=][[:space:]]*['"'"'"]?.{4}).*/\1…/' -e t -e 's/^(.{16}).*/\1…/' | sort -u
 # which commits (safe: only the 16-char fingerprint enters argv; %s is OMITTED —
 # commit subjects can themselves contain secrets):
@@ -258,11 +258,9 @@ the family-1 `sort -u` list is the authoritative exposure inventory.
 | Synthetic placeholder / `EXAMPLE` / `dummy` / `your_…` | minor | minor | minor | confirmed |
 | Public/anon client key + open/permissive datastore rules (RLS off, `allow: if true`, `".write": true`) | — | — | — | **owned by `auth` (sections A/D) — not a `secrets` row; cross-reference** |
 
-**One confidence enum per finding.** The Confidence column is a single value. The *exposure* is
-`confirmed` (the credential material is visible in the repo); the unverifiable riders — current
-**validity** (unrotated?), whether the repo was **pushed**, live **prod-use** — are NOT a second
-confidence. State them in the evidence text instead, e.g.
-`"src/db.ts:7 — Supabase service_role key hardcoded (current validity unverified)"`.
+Confidence column = one enum per finding (per SKILL.md). The *exposure* is `confirmed` (credential
+material visible in repo); unverifiable riders (validity/pushed/prod-use) go in the evidence text,
+e.g. `"src/db.ts:7 — Supabase service_role key hardcoded (current validity unverified)"`.
 
 Tier rule (`references/tiers.md`): highest tier any answer implies; **detected reality upgrades the
 tier — only on real (non-dead) usage** of a live credential / a real `users`+`password` table (a
@@ -304,7 +302,7 @@ and IS a `secrets` finding (Example A, `fatal`).
 
 ## 5. Evidence + fix
 
-Pinned shape: `"<path>:<line> — <desc>"` + `confidence`. Never include raw values (prefix + `…`;
+Evidence: per SKILL.md shape + confidence. Never include raw values (prefix + `…`;
 conn strings = scheme + host only). History: `"git history (commit <sha>) — <desc> (current
 validity unverified)"`.
 

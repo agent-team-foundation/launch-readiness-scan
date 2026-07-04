@@ -1,12 +1,10 @@
 # Mobile app security (`key: mobile`)
 
 Reference module for the `mobile` vertical: React Native / Expo / native (Swift/Kotlin) client
-surfaces. Five sections in the `_TEMPLATE.md` order. Honesty rule (`docs/DESIGN.md` §"Statically
-provable vs. inferred"): only statically-`provable` findings may be `fatal`; runtime / build-config /
-device-dependent risks are `needs-check`, capped at `serious`.
+surfaces. Five sections in the `_TEMPLATE.md` order. Per SKILL.md honesty rule (L71-75): only
+confirmed/provable findings may be fatal; needs-check capped at serious.
 
-Evidence string is the pinned schema verbatim: `"<path>:<line> — <one-line description>"` plus a
-`confidence: confirmed | needs-check` flag. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table). Findings object is **closed** (`id / severity / confidence / evidence /
+Evidence + confidence per SKILL.md L724-737 (pinned shape + enum). Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table). Findings object is **closed** (`id / severity / confidence / evidence /
 rule / fix` only) — no separate "explanation" field; the "why it matters" goes in `evidence`, the
 copy-pasteable remediation in `fix`.
 
@@ -183,9 +181,8 @@ not security — it's bypassable by patching the bundle or hooking the runtime.
 
 ## 3. Per-tier severity table
 
-Cells = `fatal | serious | minor | N-A`. Only `confirmed` (`provable`) rows can be `fatal`; every
-`needs-check` row is capped at `serious` at all tiers. Tiers: **Hobby/Demo**, **Launch-ready**,
-**Scale/Commercial**.
+Cells = `fatal | serious | minor | N-A` (per SKILL.md honesty rule, only `confirmed` rows may be
+`fatal`). Tiers: **Hobby/Demo**, **Launch-ready**, **Scale/Commercial**.
 
 | Finding | Hobby / Demo | Launch-ready | Scale / Commercial | Confidence |
 | --- | --- | --- | --- | --- |
@@ -204,8 +201,6 @@ Cells = `fatal | serious | minor | N-A`. Only `confirmed` (`provable`) rows can 
 | M7 Mobile app confirmed, storage/network/deep-link unanalyzable | minor | serious | serious | needs-check |
 
 Notes:
-- **Only `provable` rows may reach `fatal`.** `needs-check` rows (M1d, M4b/c, M5, M6b/c, M7) are
-  **capped at serious**, reported as "likely / couldn't verify — check X", never a silent hard-cap.
 - **M1a token-in-plaintext is fatal at Launch-ready+**: a stolen/extracted token is full account
   takeover, and any real user (a `password`/`session` table, a login flow) forces at least
   Launch-ready even if the user said "hobby" (detect-overrides-calibration).
@@ -273,16 +268,11 @@ the deep-link param is untrusted input reaching a navigation sink with no allowl
 
 ## 5. Evidence + fix
 
-Evidence uses the pinned shape verbatim: `"<path>:<line> — <one-line description>"` + the
-`confidence` flag. **Never paste a raw secret value** (truncate to prefix + `…`) and never paste a raw
-token. The findings object is **closed** (`id / severity / confidence / evidence / rule / fix`) — the
-plain-language "why it matters" lives inside `evidence`, the copy-pasteable remediation inside `fix`
-(terse + exact snippet with `path:line`).
+Evidence shape + closed findings object per SKILL.md L724-737 and the header above; bounded-evidence
+rule (never paste a raw secret/token; truncate to prefix + `…`) per SKILL.md L76-78.
 
-**Deterministic `id` + canonical `rule`.** `id = "mobile-<check>-<normalized-anchor>"` (anchor =
-evidence `path:line`, non-alphanumerics → `_`, e.g. `mobile-m1a-session_ts_12`,
-`mobile-m2-chat_ts_4`). The `rule` is the canonical one-liner for the finding type — same type ⇒
-byte-identical `rule` across runs:
+Deterministic `id` + canonical `rule` per SKILL.md L749-754 (`id = "mobile-<check>-<normalized-anchor>"`,
+e.g. `mobile-m1a-session_ts_12`). Canonical rule one-liners (byte-identical across runs):
 
 | check | `rule` (canonical one-liner) |
 | --- | --- |

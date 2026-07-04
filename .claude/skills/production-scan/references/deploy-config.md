@@ -1,12 +1,11 @@
 # Deploy & config (`key: deploy-config`)
 
 Reference module for the `deploy-config` vertical. Five sections in the `_TEMPLATE.md` order.
-Honesty rule (`docs/DESIGN.md` §"Statically provable vs. inferred"): only statically-`provable`
-findings that are **reachable from the effective production entrypoint** (Section 0) may be
-`fatal`; runtime/dashboard/topology/edge-dependent risks are `needs-check`, capped at `serious`.
+Per SKILL.md honesty rule (fatal only if confirmed); additionally this module requires the finding
+be reachable from the effective production entrypoint (Section 0) before a static match is
+confirmed/fatal.
 
-Evidence string is the pinned schema verbatim: `"<path>:<line> — <one-line description>"` plus a
-`confidence: confirmed | needs-check` flag. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table).
+Evidence + confidence per SKILL.md pinned shape. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table).
 
 **Scope vs `secrets`:** the secrets vertical owns hardcoded **secret** values (keys, tokens,
 connection strings, tracked `.env` with live keys, tfstate/`.npmrc` with tokens). This vertical
@@ -110,10 +109,9 @@ present but entrypoint unresolved): vertical **applies**, affected findings `nee
 
 ## 2. What to look for
 
-Each pattern is `provable` (confirmable from a static read AND reachable per Section 0 → may reach
-`fatal`) or `needs-check` (runtime/dashboard/topology/edge-dependent → "likely / couldn't verify —
-check X", capped `serious`). Each has a **canonical check ID**. Scopes/exclusions are defined once
-at the end of this section.
+Each pattern is `provable` (may reach `fatal`) or `needs-check` (capped `serious`) per SKILL.md
+honesty rule + the Section-0 reachability gate. Each has a **canonical check ID**. Scopes/exclusions
+are defined once at the end of this section.
 
 ### A. Debug / verbose mode on in prod (`DC-DEBUG`)
 - **`provable`** (B201/CWE-94 semantics) — an **unconditional literal-True that is the runtime
@@ -357,11 +355,9 @@ effective CSP/HSTS, but a CDN may add them at the edge — "verify your deploy s
 
 ## 5. Evidence + fix
 
-Evidence uses the pinned shape verbatim: `"<path>:<line> — <one-line description>"` + the
-`confidence` flag. `confirmed` ⇔ a `provable`+reachable finding; `needs-check` ⇔
-runtime/dashboard/edge/topology-dependent. Cite CWE/Bandit ids only as **exact-match semantics
-labels** (e.g. "(B201/CWE-94 semantics)"), never as broader authority; the local `DC-*` id is the
-primary key.
+Evidence + confidence per SKILL.md pinned shape (confirmed ⇔ provable+reachable here). Cite
+CWE/Bandit ids only as **exact-match semantics labels** (e.g. "(B201/CWE-94 semantics)"), never as
+broader authority; the local `DC-*` id is the primary key.
 
 **Absence-evidence schema (SKILL.md §"Absence / out-of-repo findings" sentinel — verbatim):** an
 absence finding (`DC-HEADERS`, `DC-ENVSPLIT`, `DC-BUILD`, `DC-IMAGE-ROOT`) has no offending line, so
@@ -396,9 +392,9 @@ two Express apps lacking headers → two findings) so re-runs are deterministic.
 | Missing headers (`DC-HEADERS`) | `server.js:0 — no effective helmet()/CSP/HSTS (searched: app source)` · needs-check | Register `helmet()` **before** routes / framework secure-defaults; verify the edge isn't already setting them. |
 
 Rules carried from the meta design:
-- A finding may be `fatal` (and hard-cap the verdict) **only if `confirmed` AND reachable from the
-  effective entrypoint** (Section 0). Every `needs-check` finding is "likely / couldn't verify —
-  check X" and capped at `serious` (the `DC-ENVSPLIT` and `DC-IMAGE-TAG` rows capped at `minor`).
+- Fatal only if `confirmed` AND reachable from the effective entrypoint (Section 0), per SKILL.md
+  honesty rule; `needs-check` capped at `serious` (the `DC-ENVSPLIT` and `DC-IMAGE-TAG` rows capped
+  at `minor` — see §3).
 - Hardcoded-**secret** values are out of scope → defer to the secrets module. This module owns
   hardcoded non-secret **config** and structural deploy defects. tfstate/`.npmrc`-with-tokens are
   secrets-module territory (they hold credentials) — do not duplicate; if seen, note "looks
