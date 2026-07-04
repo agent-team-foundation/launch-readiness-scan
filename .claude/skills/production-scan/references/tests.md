@@ -1,14 +1,13 @@
 # Vertical: Tests & verification (`key: tests`)
 
 Presence of real tests, CI wiring, and critical-path coverage. **Advisory below Scale** (a
-missing suite is `minor` until Scale). Honesty rule: tests = risk reduction, not provable
-correctness — **no finding is ever `fatal`**; every finding caps at `serious` (Scale only). We
+missing suite is `minor` until Scale). Per SKILL.md honesty rule — and stricter here: **no
+finding is ever `fatal`**; every finding caps at `serious` (Scale only). We
 read statically; we never run the suite, so we report **presence / wiring / coverage-intent**,
 never a coverage number or a green/red result.
 
-Evidence schema (verbatim): `"<path>:<line> — <one-line description>"` + `confidence: confirmed |
-needs-check`. For absence findings use the sentinel `repo:0` (or the nearest enclosing
-manifest `:0`).
+Evidence + confidence per SKILL.md evidence schema; absence findings use the `repo:0` /
+`<manifest>:0` sentinel.
 
 **Scope (recursive, per-workspace).** All detection is recursive and per **deployable
 workspace**, not repo-root-only. Discover manifests with `**/package.json`, `**/pyproject.toml`,
@@ -146,7 +145,7 @@ Severity: **minor below Scale, serious at Scale.**
 
 ## 3. Per-tier severity table
 
-No cell is ever `fatal` (honesty cap). Below Scale all findings are `minor` advisory.
+Below Scale all findings are `minor` advisory; no cell is ever `fatal` — see header.
 
 | Finding | Hobby / Demo | Launch-ready | Scale / Commercial |
 | --- | --- | --- | --- |
@@ -171,14 +170,9 @@ Rules:
 - **Launch-ready = `minor` advisory** for everything; recommend the §5 bar.
 - **Scale = `serious`** for real gaps, never `fatal`. No-CI-at-all is `serious` (nothing gates a
   regression — worse than CI-without-a-test-step). Auth/payment/webhook gaps are `serious`.
-- **Every emitted finding gates by its severity — `confirmed` and `needs-check` alike** (per the
-  SKILL.md verdict function). A `needs-check` finding here is capped at `serious` (no cell is ever
-  `fatal`), so at Scale it can floor the verdict at Not yet, and below Scale it stays `minor`
-  advisory. The same-verdict-on-re-run guarantee holds **because the static scan is mechanical** —
-  a flow's co-reference signals either match or they don't, so the same repo at the same tier
-  yields the same `needs-check` set every run — **NOT** because `needs-check` is excluded from the
-  verdict. (The only confirmed-vs-needs-check distinction is the fatal cap, which doesn't apply to
-  this module since nothing here is ever `fatal`.)
+- **Every emitted finding gates by its severity** per SKILL.md verdict function (needs-check
+  included); since no finding here is ever `fatal`, a `needs-check` gap caps at `serious` (floors
+  Not yet at Scale, `minor` below).
 - A no-op `"test"` script is the **same finding** as "no real tests" (one finding, not two); the
   dedicated row is its severity calibration.
 

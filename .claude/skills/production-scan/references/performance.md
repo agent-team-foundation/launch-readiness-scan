@@ -1,15 +1,14 @@
 # Performance & scale (`key: performance`)
 
-Evidence shape (pinned in SKILL.md, used verbatim): `"<path>:<line> — <one-line description>"`
-plus `confidence: confirmed | needs-check`. Data-flow findings (N+1, fetch-then-slice) may carry
-**multiple ordered evidence locations** — producer line(s) AND consumer line(s). Cite the
-query/loop/FK/fetch line; **never paste row data**.
+Per SKILL.md evidence shape + confidence enum. Module-specific: data-flow findings (N+1,
+fetch-then-slice) carry **multiple ordered evidence locations** (producer + consumer); cite the
+query/loop/FK/fetch line, **never paste row data**.
 
-**`confidence` is tagged by provenance, not impact.** `confirmed` = the fact is confirmable from a
-static repo read. `needs-check` = a sub-fact genuinely lives off-repo (live row counts, a live-DB
-index the schema never declares, an off-repo CDN/edge cache). Impact uncertainty ("we can't see real
-load") is NOT expressed in the flag — it is expressed by the **severity cap: nothing here is ever
-fatal; everything caps at `serious`.** Do not blanket-tag everything `needs-check`.
+Per SKILL.md honesty rule, `confidence` is tagged by provenance, not impact. Perf-specific: the
+concrete off-repo facts here are live row counts, a live-DB index the schema never declares, an
+off-repo CDN/edge cache. Impact uncertainty ("we can't see real load") is expressed by the **severity
+cap: nothing here is ever fatal; everything caps at `serious`** — NOT by the flag. Do not blanket-tag
+everything `needs-check`.
 
 **Deterministic rule (no numeric score):** emit a finding **IFF the positive signature matches AND no
 negative signal is present.** Two runs of the same repo at the same tier must yield the same findings.
@@ -199,9 +198,8 @@ Tier rule (`references/tiers.md`): the **baseline runs at every tier**; only the
 checks (load behaviour, connection-pooling depth) are withheld below Scale. At Hobby the same code is
 lower-stakes (fewer rows), so the two high-precision structural findings soften to `minor`; they rise
 to `serious` at Launch-ready and Scale. Honesty notes:
-- **Nothing here is ever fatal.** Real impact (row counts, in-front cache, live load) can't be
-  confirmed statically → every finding **caps at serious**. The cap — not the `confidence` flag — is
-  where impact uncertainty lives.
+- **Nothing here is ever fatal — caps at serious** (per SKILL.md honesty rule; see §confidence note
+  above).
 - **Severity asymmetry is intentional.** At Launch-ready and Scale, only the two high-precision
   structural findings — **N+1** and a **used/hot unindexed FK** — are serious (either caps the verdict
   at "Not yet", which is correct). The cardinality-/off-repo-dependent guesses (unbounded no-LIMIT,
@@ -222,8 +220,8 @@ for (const o of orders) {
 }
 ```
 Per-row query on a `db.` receiver inside a loop over a fetched collection — 1+N round trips, no
-`include: { customer: true }` in the path. **serious (N-A below)**, `confidence: confirmed`; the
-"serious not fatal" cap carries the can't-see-load caution. The `Promise.all(orders.map(o =>
+`include: { customer: true }` in the path. **serious (N-A below)**, `confidence: confirmed` (per
+SKILL.md honesty rule, the cap carries the can't-see-load caution). The `Promise.all(orders.map(o =>
 db.customer.find(...)))` variant is the same finding. Fix: `findMany({ include: { customer: true } })`.
 
 **B — unindexed FK, raw SQL on Postgres → serious at Scale (`confidence: confirmed`).**
@@ -236,8 +234,8 @@ CREATE TABLE orders (
 ```
 Postgres never auto-indexes FKs; no covering left-prefixed index in any migration; a
 `WHERE customer_id = ?` exists in repo → the FK is **hot**. → **serious**, `confidence: confirmed`
-(the live-DB rider — "verify no out-of-band index on the live DB" — rides in the evidence text, not a
-second confidence). Fix: `CREATE INDEX ON orders (customer_id);`. **Dialect
+(the live-DB rider — "verify no out-of-band index on the live DB" — rides in the evidence text; per
+SKILL.md one-confidence rule). Fix: `CREATE INDEX ON orders (customer_id);`. **Dialect
 flips it:** the same FK on **MySQL/InnoDB** is auto-indexed → exonerated; Rails `t.references :customer`
 → exonerated; Prisma `@relation` with no `@@index` → a finding. If `customer_id` were never queried →
 **minor** (cold FK).

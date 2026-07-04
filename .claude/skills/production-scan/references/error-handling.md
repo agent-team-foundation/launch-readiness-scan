@@ -1,7 +1,6 @@
 # Error handling & reliability
 
-Key: `error-handling`. Evidence schema (pinned in SKILL.md, reused verbatim):
-`"<path>:<line> — <one-line description>"` plus `confidence: confirmed | needs-check`.
+Key: `error-handling`. Evidence shape + confidence enum per SKILL.md evidence schema.
 
 Scope (this module owns): unhandled async/promise rejections, swallow-and-continue / over-broad
 catch, missing root error boundary, crashes on edge cases, returning exception internals (stack
@@ -59,10 +58,8 @@ Sub-detectors that don't apply emit a scoped note, e.g.
 
 ## 2. What to look for
 
-Each pattern is `provable` (static read; eligible for `fatal`) or `needs-check` (needs
-runtime / dashboard / wiring / type resolution; capped at `serious`, never a silent hard-cap).
-**If a claim needs type/symbol resolution we can't do statically → `needs-check`, not a silent
-flag.**
+Each pattern below is tagged `provable` or `needs-check` (per SKILL.md honesty rule — provable is
+fatal-eligible, needs-check caps at serious).
 
 ### A. Stack-trace leakage to users (debug-mode flag & source maps are owned by `deploy-config`)
 
@@ -199,7 +196,7 @@ matches (critical-path beats public-unauth beats background).
 - **`public-unauth`** — the offending statement is inside a network-facing handler (per §1 entry
   detection) with **no** auth gate resolvable in scope (no auth middleware / decorator / guard on
   the route). If auth wiring is off-repo / unresolved → treat as `public-unauth` but the finding
-  is `needs-check` (capped at serious by the honesty rule).
+  is `needs-check`.
 - **`background`** — everything else: internal scripts, workers, fire-and-forget, module-init not
   reachable from a public handler.
 
@@ -219,11 +216,10 @@ and can never become `fatal`, on any path.
 
 ## 3. Per-tier severity table
 
-Cells = the final `fatal | serious | minor | N-A` for that finding **at that path class** — there
-is no modifier to add on top. Where path class changes the verdict, the finding has **one row per
-path class** (`critical-path` / `public-unauth` / `background`); classify the path once per §
-"Path classification", then read the single matching cell. `needs-check` rows are **capped at
-serious** (honesty rule), marked †.
+There is **no modifier to add on top**. Where path class changes the verdict, the finding has
+**one row per path class** (`critical-path` / `public-unauth` / `background`); classify the path
+once per § "Path classification", then read the single matching cell. Cells give the final
+severity per SKILL rule; † rows are `needs-check` (capped at serious).
 
 | Finding | Hobby / Demo | Launch-ready | Scale / Commercial |
 | --- | --- | --- | --- |
@@ -325,8 +321,6 @@ won't catch render throws — add `react-error-boundary` / `global-error.tsx`".
 
 ## 5. Evidence + fix
 
-Evidence = `"<path>:<line> — <one-line description>"` + `confidence: confirmed | needs-check`.
-
 **Absence-finding citation:** an absence has no offending line — use the SKILL.md sentinel form
 `"<anchor>:0 — <what was absent> (searched: <scope>)"`. The **anchor** is the **app root**: each
 file instantiating the server (`express()`, `createServer`, `Fastify()`, `new Koa()`,
@@ -350,10 +344,9 @@ lacking a converting error path → three findings, one per root) so re-runs are
 `findings[]` row): *error path logs sensitive data* (`req.body`/headers/exception w/ secrets) →
 `input-data-safety`; *no error tracking / Sentry / central `logger.error`* → `observability` (A1).
 
-**Honesty floor:** only `provable` findings may be `fatal`. `needs-check` rows (unresolved-callee
-calls, React boundary, discarded `create_task`, wrapper-maybe timeouts, unbounded retry, resource
-cleanup) are reported as "likely / couldn't verify — check X" and capped at `serious`; never a
-silent hard-cap. (Debug-mode flag and source-map config are NOT this module's rows — owned by
+**Honesty floor per SKILL.md:** the needs-check rows here (unresolved-callee calls, React boundary,
+discarded `create_task`, wrapper-maybe timeouts, unbounded retry, resource cleanup) are capped at
+serious. (Debug-mode flag and source-map config are NOT this module's rows — owned by
 `deploy-config`.)
 
 ---

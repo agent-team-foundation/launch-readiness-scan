@@ -7,18 +7,15 @@ billing), **prompt injection** (untrusted input concatenated into instructions, 
 guard), and **unsafe rendering / execution of model output** (LLM output → `dangerouslySetInnerHTML` /
 `eval` / shell / raw SQL).
 
-Evidence shape (pinned in SKILL.md, reused verbatim): `"<path>:<line> — <one-line description>"` plus a
-`confidence: confirmed | needs-check` flag. Cite the concrete signal (the client-reachable key, the
-direct-from-client call, the concatenation, the render sink) — never paste the raw key value (truncate
-to prefix + `…`).
+Evidence shape + confidence enum per SKILL.md evidence schema (`<path>:<line> — <desc>`,
+`confidence: confirmed | needs-check`); never paste a raw key value (see §5).
 
 **Emit gate (NOT a numeric confidence float):** a finding is `confirmed` only when the offending
 fact is **fully visible in the static read** — a provider key behind a client-public prefix, a model
 SDK imported in a client bundle, untrusted input string-built into a prompt, or model output flowing
 into a dangerous sink in the same/one-hop-visible code path. Anything requiring a dashboard, runtime,
 or off-repo config (whether a spend cap is set in the provider console; whether an env var is actually
-client-reachable at build time) is `needs-check`, capped at `serious` — never dropped, never silently
-fatal. Two runs of the same repo must agree.
+client-reachable at build time) → needs-check, capped per SKILL.md honesty rule.
 
 **Ownership (per SKILL.md Step 4 matrix) — read this before emitting anything:**
 - **The exposed-credential MATERIAL is owned by `secrets`.** An AI provider key that is a real
@@ -45,11 +42,9 @@ fatal. Two runs of the same repo must agree.
   limiter, that is `rate-limiting` R3's row, cross-referenced (`rate-limiting-r3-<anchor>`).
   Different control, different fix; the two cross-reference, never duplicate.
 
-**Schema is closed (SKILL.md Step 7).** A `findings[]` object has exactly
-`id / severity / confidence / evidence / rule / fix` — nothing else. Pattern tags (`provable` /
-`needs-check` / `exoneration`) are **not** emitted fields: `provable` → `confidence: confirmed`,
-`needs-check` → `confidence: needs-check`, `exoneration` rows never produce a finding. Fold the
-"why it matters" into `evidence`, the fix into `fix`.
+The Tag column (`provable`/`needs-check`/`exoneration`) is a worksheet aid, not an emitted field — map
+to the closed `findings[]` schema per SKILL.md closed findings schema (Step 7): `provable`→`confirmed`,
+`needs-check`→`needs-check`, `exoneration`→no row.
 
 ---
 
@@ -73,10 +68,8 @@ build-flag branch), the vertical **applies** and findings are `needs-check` — 
   `GROQ_API_KEY` / `MISTRAL_API_KEY` / `TOGETHER_API_KEY` / `REPLICATE_API_TOKEN` / `*_AI_KEY` that is
   read at a call site.
 
-**Reachability ("imported AND used"):** *entrypoints* = deployable app paths (route handlers, server
-entry, client components that ship to the browser, build config), EXCLUDING tests/fixtures/examples/
-generated code. A model call behind an unresolved dynamic import → treat as used → applies,
-finding `needs-check`. Never silently skip on ambiguity.
+The §1 "Applies when" paragraph above already states the entrypoint set, the tests/fixtures/examples
+exclusion, and the dynamic-import→needs-check bias; generic exclusion per SKILL.md STAGE-1 reachability.
 
 **N/A wording (emit verbatim when no signal fires):**
 > `N/A — No LLM / generative-AI model call detected (no provider SDK or model REST endpoint imported and used); AI integration security not applicable.`
@@ -183,8 +176,8 @@ F flags the missing tool guard; cross-reference the sink finding rather than dou
 
 ## 3. Per-tier severity table
 
-Cells = `fatal | serious | minor | N-A`. Only `confirmed` (`provable`) rows may reach `fatal`; every
-`needs-check` row is capped at `serious` at all tiers.
+Cells = `fatal | serious | minor | N-A`. Per SKILL.md honesty rule, only `confirmed` rows may reach
+`fatal`; `needs-check` rows cap at `serious`.
 
 | Finding | Hobby / Demo | Launch-ready | Scale / Commercial | Confidence |
 | --- | --- | --- | --- | --- |
@@ -285,19 +278,16 @@ ceiling, bound `max_tokens`, AND set a hard cap in the provider dashboard.
 
 ## 5. Evidence + fix
 
-Cite the concrete signal in the pinned shape `"<path>:<line> — <desc>"` + the `confidence` flag.
-**Never paste a raw key value** (truncate to prefix + `…`). Exactly **one `confidence` per finding**
-(SKILL.md Step 4): `confirmed` for A/B1/C3/D1/E1–E3; `needs-check` for B2/C1/C2/D2/D3/F1–F3.
+Evidence shape per SKILL.md evidence schema, one-`confidence`-per-finding per SKILL.md one-confidence
+rule, and never-paste-raw-key per SKILL.md. Per-check roster: `confirmed` for A/B1/C3/D1/E1–E3;
+`needs-check` for B2/C1/C2/D2/D3/F1–F3.
 
-**Absence / out-of-repo evidence uses a deterministic sentinel, never pathless free text** — C1/C2
-anchor to the protected model call site with the absence + searched scope in the description; a fact
-verifiable only off-repo uses `repo:0 — out-of-repo verification required: <what to check>`. One
-anchor per model call site so re-runs match.
+Absence/out-of-repo evidence uses the SKILL.md evidence-schema sentinels: C1/C2 anchor to the protected
+model call site (`…:0 — <absent> (searched: <scope>)`); off-repo-only facts use
+`repo:0 — out-of-repo verification required: <what>`.
 
-**Deterministic `id` + canonical `rule` (SKILL.md Step 4).**
-`id = "ai-integration-<check>-<normalized-anchor>"` (anchor = evidence `path:line`, non-alphanumerics
-→ `_`, e.g. `ai-integration-b1-chat_tsx_4`, `ai-integration-c1-repo_0`). The `rule` is the exact
-canonical one-liner below — same type ⇒ byte-identical `rule` across runs:
+`id`/`rule` per SKILL.md closed findings schema (Step 7); `id` prefix = `ai-integration-<check>-<anchor>`.
+Canonical `rule` one-liners (byte-identical across runs):
 
 | check | `rule` (canonical one-liner) |
 | --- | --- |
@@ -327,10 +317,5 @@ Evidence examples:
 | Prompt injection (D) | "Keep the system prompt a static literal; pass user input only as a `user`-role message. For retrieved/tool content, delimit as data and don't let the model act on it without validation/confirmation." |
 | Unsafe render (E) | "Render model output as text, or `DOMPurify.sanitize` immediately before the HTML sink; disable raw-HTML passthrough in your markdown renderer. Model output → eval/shell/SQL is handled in the input-data-safety module." |
 | Tool guard (F) | "Validate every model tool-call arg against a schema/allowlist; expose narrow least-privilege tools (no raw-SQL/shell/arbitrary-fetch); gate state-changing effects behind a confirmation/allowlist." |
-
-The emit gate is structural (client-reachable key / direct-from-client call / untrusted-into-instructions
-/ output-into-sink), not a numeric float — so two runs of the same repo yield the same verdict. The raw
-key exposure defers to `secrets`; model-output-into-SQL/shell/eval defers to `input-data-safety`; this
-module owns the no-proxy, no-cap, prompt-construction, HTML-render, and tool-guard verdicts.
 
 ---
