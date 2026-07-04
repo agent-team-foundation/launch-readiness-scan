@@ -8,8 +8,9 @@ Author: keyitan + Claude
 > **Drift note (2026-07):** since this doc was written the skill gained 3 verticals (rate-limiting,
 > ai-integration, mobile → 11 total), replaced letter grades with **0–100 numeric scores**, replaced
 > the 5th calibration question / `comm_level` with a fixed **4-question** calibration, and now
-> generates a **local-fallback HTML report** + POSTs to a hosted page. Passages below describing
-> letter grades, `comm_level`/Q5, "does NOT generate HTML", or an 8-vertical set are **historical** —
+> POSTs the report to a hosted page on first-tree.ai (Redis-backed) with **no local fallback**.
+> Passages below describing letter grades, `comm_level`/Q5, a local-fallback HTML report, or an
+> 8-vertical set are **historical** —
 > defer to SKILL.md.
 
 ## What we're building
@@ -283,9 +284,10 @@ says).
 
 *(Historical — see the drift note at the top; SKILL.md is current.)* The landing-page report UI
 consumes the POSTed API payload. Current behavior: the skill emits `scan-report.json` + markdown,
-POSTs the report to the hosted page, and generates a **local-fallback HTML report**
-(`references/report-template.html`) when the POST fails. Scores are **0–100 numbers, not letter
-grades.** Mapping:
+and POSTs the report to the hosted page on `https://first-tree.ai` (Redis-backed). There is **no
+local HTML fallback** — the scan runs in a sandbox the user can't reach, so on POST failure the
+hosted link is simply unavailable (honest upload-failed line). Scores are **0–100 numbers, not
+letter grades.** Mapping:
 `verdict`+`tier` → the headline band; `summary` counts → the dimension cards; `findings` →
 the expandable must-fix rows. This keeps one rendering authority (the frontend owns the visual,
 the skill owns the data) so the card and the Markdown can never disagree — both are JSON renders.

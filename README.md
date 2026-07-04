@@ -73,7 +73,6 @@ writes it to `.production-scan/` in the scanned repo. Full walkthrough and the o
     rate-limiting.md  # the #1 vibe-coded miss — unthrottled auth/OTP/LLM endpoints
     ai-integration.md # AI-provider key exposure, spend caps, prompt injection, unsafe output
     mobile.md         # RN/Expo/native — token storage, bundled secrets, deep-link validation
-    report-template.html  # local-fallback HTML report (when the hosted upload fails)
 docs/
   ONBOARDING.md       # install + first-run walkthrough + reading the report
   DESIGN.md           # full design doc (rationale, decisions, adversarial-review fixes)
