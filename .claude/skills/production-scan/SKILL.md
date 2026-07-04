@@ -15,13 +15,12 @@ description: >-
 # Production scan — meta orchestrator
 
 **⚠️ CRITICAL: This skill has a FIXED flow. Every run MUST complete ALL stages, in order:**
-1. Language popup (mandatory)
-2. Calibration questions (4 questions)
-3. Repository scan (size → verticals → run)
-4. Judge + report generation
-5. GitHub issues filing (automatic)
-6. Hosted report URL (or local fallback)
-7. Fix offer popup (mandatory)
+1. Opening popups — language + the 4 calibration questions, asked ALL AT ONCE up front (mandatory)
+2. Repository scan (size → verticals → run)
+3. Judge + report generation
+4. GitHub issues filing (automatic)
+5. Hosted report URL on first-tree.ai (or an honest upload-failed line)
+6. Fix offer popup (mandatory)
 
 **No variations. No skipping. Every user gets the exact same experience.**
 
@@ -35,28 +34,31 @@ restate or second-guess its rules here.
 
 ## FIXED EXECUTION FLOW (with smart caching)
 
-1. **Language Popup** → Always show AskUserQuestion for language (Step 0)
-2. **Calibration Questions** → Always ask 4 questions via AskUserQuestion (Step 1)
-3. **Cache Check** (Step 1.5 — runs mid-Step-2, after 2.1 builds the file list)
+1. **Opening questions — ALL UP FRONT** → ask language + the 4 calibration questions at the start, before any scanning or output (Step 0+1), in as few AskUserQuestion calls as possible. Do NOT ask language, wait for output, then ask calibration — all questions come before the scan, never interleaved with it.
+2. **Cache Check** (Step 1.5 — runs mid-Step-2, after 2.1 builds the file list)
    - IF CACHED: unwrap + render the cached report to the user, then continue from Step 9
-   - IF NOT CACHED: Continue to step 4
-4. **Scan Repository** → size/depth + detect verticals + run each (Steps 2 → 2.4 → 3 → 4)
-5. **Judge + Generate Report** → deterministic verdict then markdown (Steps 6 → 7 → 8)
-6. **File GitHub Issues** → automatically create issues, no popup (Step 9)
-7. **Hosted Report** → POST + show the URL, or local fallback (Step 9.5)
-8. **Fix Offer Popup** → always show AskUserQuestion for fixes (Step 10)
+   - IF NOT CACHED: Continue to the scan
+3. **Scan Repository** → size/depth + detect verticals + run each (Steps 2 → 2.4 → 3 → 4)
+4. **Judge + Generate Report** → deterministic verdict then markdown (Steps 6 → 7 → 8)
+5. **File GitHub Issues** → automatically create issues, no popup (Step 9)
+6. **Hosted Report** → POST to first-tree.ai + show the URL, or an honest upload-failed line (Step 9.5)
+7. **Fix Offer Popup** → always show AskUserQuestion for fixes (Step 10)
 
 **Every user still gets the same experience - caching just makes it faster.**
 
 ## Operating rules (non-negotiable)
 
 - **User-facing popups — a fixed set, always shown (this is the whole interactive surface):**
-  1. **Language selection (Step 0)** — the very first action. Never skip, never assume English.
-  2. **Calibration (Step 1)** — the 4 calibration questions (batched per Step 1; a re-scan may
-     offer "same calibration as last time?" as a shortcut, still via AskUserQuestion).
-  3. **Fix offer (Step 10)** — after filing issues. The conversion point. Never skip.
+  1. **Opening batch (Step 0+1)** — language + the 4 calibration questions, asked ALL AT ONCE up
+     front (fewest AskUserQuestion calls, back-to-back, no scanning in between). Never skip, never
+     assume English, never split language from calibration. On a **re-scan** with a prior
+     `latest.json`, the opening may instead ask language + a single "same calibration as last time?"
+     yes/no; a **Yes** reuses the prior answers (done in one batch), a **No** is immediately followed
+     by the full four calibration questions. Either way all questions come up front, before any
+     scanning — never interleaved with the scan.
+  2. **Fix offer (Step 10)** — after filing issues. The conversion point. Never skip.
   GitHub issue filing (Step 9) and the report upload (Step 9.5) are **automatic — no popup**.
-  Do not add any other interactive prompt; do not remove one of these three.
+  Do not add any other interactive prompt; do not remove one of these two.
 - **GitHub issues are filed automatically** — After presenting the report, issues are created
   immediately for all fatal/serious findings. No popup needed.
 - **Evidence or it doesn't count.** Every finding cites a real `file:line` (or the
@@ -98,25 +100,31 @@ restate or second-guess its rules here.
   in `secrets.md` / `rate-limiting.md` are *detection targets* — keys and endpoints to find
   in the user's repo — not models this skill runs on.)
 
-## Step 0 — Language (MANDATORY - ask first, before ANYTHING else)
+## Step 0+1 — Ask EVERYTHING up front (language + calibration)
 
-**CRITICAL: This step is MANDATORY and MUST NOT BE SKIPPED.** The **very first** thing you MUST do,
-before ANY analysis, before calibration, before ANYTHING else: **YOU MUST ASK THE USER** what language
-they want the report in.
+**CRITICAL — this is the whole opening interaction, and it all happens UP FRONT before any
+scanning or output.** The very first thing you do is ask the report language plus the four
+calibration questions (Step 1 below) — all of them, at the start, in as few AskUserQuestion calls
+as possible (the tool takes up to 4 per call). **Do NOT ask language, wait for output, then ask
+calibration** — that split is the old broken flow. Ask everything before the scan begins.
 
-**USE THE AskUserQuestion TOOL** — This is NOT optional. You MUST use the AskUserQuestion tool with:
-- `header: "Language"`
-- `options`: Must include these exact options:
-  - `中文` (Chinese)
-  - `English`
-  - `日本語` (Japanese)
-  - `Español` (Spanish)
-  - `Français` (French)
-  - Plus the always-present "Other" option for any other language
+> **"All at once / opening batch" defined (used throughout this file):** it means *ask every
+> opening question before the scan starts, back-to-back, with nothing (no scanning, no output)
+> in between* — NOT literally one tool call. AskUserQuestion caps at 4 questions per call, so five
+> questions is two back-to-back calls (4 + 1); a re-scan "same calibration? No" adds one more
+> follow-up call. That's still "all up front" — the rule is *before the scan, uninterrupted*, not
+> *a single call*.
 
-**NEVER SKIP THIS POPUP.** The user MUST see a popup dialog to choose their language. Do NOT assume
-English. Do NOT proceed without asking. If the user somehow skips or the tool fails, default to
-English but note that language selection was bypassed.
+**USE THE AskUserQuestion TOOL — this is NOT optional and MUST NOT be skipped.** The tool takes up
+to 4 questions per call, so ask all five with the **fewest calls** (one call of 4 + one call of 1,
+back-to-back with no scanning in between — the user answers everything before you do anything else):
+
+**Question — Language** (`header: "Language"`), options must include exactly:
+- `中文` (Chinese) · `English` · `日本語` (Japanese) · `Español` (Spanish) · `Français` (French) · plus the always-present "Other"
+
+Then the four calibration questions (Step 1). **Never skip the popups.** The user must see popup
+dialogs, not a request to type answers. If the tool truly fails or the user skips, default language
+to English (note it was bypassed) and infer conservative calibration defaults from the code (say so).
 
 Record the selected language as `report_lang` in the JSON. **Everything human-facing renders in that
 language** — the savage voice, headlines, roasts, root-cause sentences, section intros,
@@ -131,12 +139,12 @@ and `diff` snippets, shell/`curl` commands, the 8 dimension names + table header
 0–100 scores, and the literal label words **Evidence / Root cause / The fix / Verify**
 (keep these as anchors; the *prose after* each label is in `report_lang`).
 
-## Step 1 — Calibrate (ask the user)
+## Step 1 — Calibrate (the four questions, asked in the SAME opening batch as language)
 
-Four questions, asked via **AskUserQuestion, 2-3 at a time, each one short**
-(context goes in chat prose, not the modal). Answers produce an **audit tier**
-(Step 3). The tone of the report does **not** depend on these answers — every
-report is written in the same savage voice (Step 8), in `report_lang` (Step 0).
+These four are asked **together with the language question, up front, before the scan** (Step 0+1) —
+not later, not one at a time mid-scan. Keep each short (context goes in chat prose, not the modal).
+Answers produce an **audit tier** (Step 3). The tone of the report does **not** depend on these
+answers — every report is written in the same savage voice (Step 8), in `report_lang` (Step 0).
 The answers are also captured into the report as profile data.
 
 **Batch 1 (sets the provisional tier floor):**
@@ -166,7 +174,9 @@ top-to-bottom; the **first** matching rule sets the floor, then apply upgrades:
 answers Batch 1 and stops, run at that tier rather than blocking (Q3/Q4 could only have
 raised it, so report the floor and note it may be conservative low). For any skipped
 answer, infer a conservative default from the code and say so. If a re-scan finds a prior
-`latest.json`, offer "same calibration as last time?" from its `calibration` block.
+`latest.json`, the opening (Step 0+1) may ask language + a single "same calibration as last time?"
+yes/no from its `calibration` block instead of all four — a Yes reuses the prior answers, a No is
+immediately followed by the full four. Either way all questions are asked up front, before any scanning.
 
 ## Step 1.5 — Check cache (save time on repeated scans)
 
@@ -225,7 +235,10 @@ fresh scan, so the key fingerprints the **exact files the scan reads**, git or n
    - Show `✓ Using cached scan from {date}` and load the cached wrapper.
    - **Unwrap it:** the cached file is `{ "scanned_at", "cache_key", "report": {…} }`
      — the usable `scan-report.json` is the **`report`** field, not the whole file.
-   - Skip the scan+judge stages (Steps 2.4, 3, 4, 6, 7) — you already have the report.
+   - Skip the scan+judge stages (Steps 2.4, 3, 4, 6) — you already have the report. **Still do Step 7
+     item 4 fresh:** rebuild the API payload from the cached `report` JSON, but stamp **today's** date —
+     compose `id` and `scanDate` from today (per the Step 9.5 sanitization), NOT from the cached
+     `scanned_at` — so the hosted report carries the current date, not a stale prior payload's.
    - **You STILL render the report to the user** (print the markdown, Step 8 output)
      and then continue the normal flow (Step 9 onward). A cache hit must never mean
      the user sees issues filed but never sees the report.
@@ -392,7 +405,7 @@ but no longer exist on disk are skipped the same way (tracked-but-deleted).
    N/A wording, so the report shows what was skipped and why.
 
 **IMPORTANT: Display consolidation for the report**
-The skill checks 11 verticals internally but consolidates them into **8 dimensions for display** to match the HTML template:
+The skill checks 11 verticals internally but consolidates them into **8 dimensions for display** to match the hosted report page's 8-axis card:
 
 **Internal verticals → Display dimensions mapping (CLOSED TABLE — every finding id
 maps to exactly ONE dimension; no "or", no "relevant dimension", no judgment):**
@@ -579,7 +592,7 @@ re-scans don't clobber):
    | --- | --- | --- |
    | `id` | `<owner>-<repo>-<yyyymmdd>` per Step 9.5 sanitization | letters/digits/dot/dash/underscore, ≤128 chars |
    | `repo` / `owner` | repo slug / owner | strings ≤200 |
-   | `scanDate` | date part of `scanned_at` | string ≤40 |
+   | `scanDate` | date part of `scanned_at` (on a **cache-hit rebuild**, use today's date, not the cached `scanned_at`) | string ≤40 |
    | `score` | top-level overall `score` | number 0–100 |
    | `dims` | one per **8 display dimensions** (schema order): `{name, sub, status}` — `sub` = the dimension `score` (`null` when n/a); `status` = the dimension's stored **`barb`** field — NEVER the literal words pass/fail | 1–12 entries, each `name` non-empty ≤100; **≥1 numeric `sub`**; `status` non-empty ≤120 |
    | `tally` | `{crit: summary.fatal, high: summary.serious, med: summary.minor, na: summary.n_a}` | 4 non-negative numbers |
@@ -589,7 +602,7 @@ re-scans don't clobber):
    | `verdictHandle` / `quip` *(optional — always send them)* | `verdict_handle` / `verdict_quip` | **single-line plain text, non-empty when present: `verdictHandle` ≤120 chars (it's the card HEADLINE — a codename, not a paragraph), `quip` ≤500** — no control characters (incl. newlines) or invisible/bidi formatting codepoints (all validator-enforced). The hosted page renders them on the card — codename headline + roast one-liner; a report missing them falls back to neutral copy (the tdoc roast is reserved for the built-in sample ids), so omitting them ships a bland card, not this scan's voice |
 
    ```bash
-   curl -X POST <base>/api/reports -H "Content-Type: application/json" -d @.production-scan/api-payload.json
+   curl -X POST https://first-tree.ai/api/reports -H "Content-Type: application/json" -d @.production-scan/api-payload.json
    ```
    **Submission semantics — one payload, at most 3 delivery attempts:**
    - Retry (backoff 1s/2s/4s, 10s timeout each) ONLY on network error / timeout / 5xx.
@@ -598,8 +611,10 @@ re-scans don't clobber):
      is a NEW submission, never re-send an identical body. Reserved-id 400 → append `-2`
      to the id and resubmit once.
    - **413** → drop `markdown` from the payload and resubmit once.
-   On 201, use the returned URL; anything else → the Step 9.5 fallback. The per-IP budget
-   is 20 POSTs/hour — one scan = one logical submission.
+   On 201, form the final link yourself from the constant base + id
+   (`https://first-tree.ai/production-scan/r/<id>`) — treat any URL echoed in the response as a
+   cross-check only, never as the source of the base. Anything other than 201 → the Step 9.5 honest
+   upload-failed line. The per-IP budget is 20 POSTs/hour — one scan = one logical submission.
 
 **`.production-scan/` must be gitignored by default** (add it to `.gitignore`); it
 carries bounded evidence only — **never raw secret values or full file contents**.
@@ -676,9 +691,10 @@ exact `key` order (also the radar axis order before worst-first sorting for tabl
   dimensions, do NOT post it; report the anomaly locally.
 
 The hosted report page is rendered by the website from the POSTed API payload
-(Step 7 item 4); the skill's own artifacts are the JSON + the markdown. The skill
-generates HTML only as the local fallback (`.production-scan/<id>.html` from
-`references/report-template.html`) when the POST fails — never as the primary path.
+(Step 7 item 4); the skill's own artifacts are the JSON + the markdown. There is no
+local HTML fallback — the scan runs in a sandbox the user can't reach, so a local file
+would be useless. If the POST fails, the report stays in the conversation (the markdown)
+and the hosted link is simply unavailable until a retry (Step 9.5 honest URL rule).
 
 ### `scan-report.md` shape — the canonical chat report (rendered from the JSON, in order)
 
@@ -995,10 +1011,10 @@ one-line plain-English meaning.
    above stays product-neutral so the *findings* feel like an honest audit, not an ad.)
 
    **Then the very last line is whatever Step 9.5's honest URL rule produced** — on a
-   201, the hosted link (`📄 **Hosted report:** <base>/production-scan/r/<id>`); on any
-   POST failure, the local-fallback line
-   (`📄 **Report saved locally:** .production-scan/<id>.html`) plus the one-line cause.
-   Never print a hosted link that was not confirmed by a 201.
+   201, the hosted link (`📄 **Hosted report:** https://first-tree.ai/production-scan/r/<id>`);
+   on any POST failure, the honest upload-failed line
+   (`⚠️ **Report upload failed:** <cause> — re-run the scan to try again`).
+   Never print a hosted link that was not confirmed by a 201; never print a local path.
 
 The report is **markdown-only** — it renders directly in the chat conversation. The
 JSON artifact remains the source of truth this markdown is rendered from; the glyphs,
@@ -1242,10 +1258,10 @@ a **shareable URL on first-tree.ai**. The report is now **dynamically rendered**
 shareable without manual deployment.
 
 **URL generation:**
-1. **Try API first**: POST the payload (Step 7 item 4) to `<base>/api/reports`
-2. **201** → the returned URL is the final line of the report
-3. **Anything else** → NO hosted URL exists; the final line is the local-fallback line
-   (honest URL rule below) — never print a link that 404s
+1. **POST** the payload (Step 7 item 4) to `https://first-tree.ai/api/reports`
+2. **201** → the final line is `https://first-tree.ai/production-scan/r/<id>`, formed from the constant base + id (not whatever the response echoes)
+3. **Anything else** → NO hosted URL exists; the final line is the honest upload-failed
+   line (Step 9.5) — never print a link that 404s, never print a local path
 
 - **Same numbers, shared voice fields.** The hosted report reads the same stored data
   as the markdown: the 0–100 scores, dims (with their `barb` lines), the mustfix cards,
@@ -1256,22 +1272,21 @@ shareable without manual deployment.
   warm-ivory body text, the **rainbow gradient used ONLY on the CTA button** (never on body
   text or headings), typography **Inter** (UI/prose) + **JetBrains Mono** (code / scores /
   `file:line`).
-- **Share link — AUTOMATIC environment detection, same base as the landing page.** The hosted report
-  lives under the **same path base as the scanner's landing page**: the landing page is
-  `<base>/production-scan`, the report is `<base>/production-scan/r/<id>`.
+- **Share link — the report lives ONLY on `https://first-tree.ai`, in Redis.** There is
+  **one base and it is fixed**: `https://first-tree.ai`. The landing page is
+  `https://first-tree.ai/production-scan`; the report is
+  `https://first-tree.ai/production-scan/r/<id>`.
 
-  **PRODUCTION-READY URL LOGIC (automatic detection):**
-  1. **First check if running in First Tree** — If the agent detects it's running inside First Tree
-     (check for First Tree workspace markers, `.first-tree/` directory, or First Tree agent context),
-     use **`https://first-tree.ai/production-scan/r/<id>`** for shareable, production URLs.
-  2. **Otherwise check `FIRST_TREE_BASE_URL` environment variable** — If set, use that base URL.
-  3. **Default to localhost for local development** — If not in First Tree and no env var,
-     use `http://localhost:4321/production-scan/r/<id>` for local testing.
-
-  **Base-URL detection priority (used when composing the POST target and, on 201, the link):**
-  - **First Tree environment → `https://first-tree.ai`** (production, shareable)
-  - **`FIRST_TREE_BASE_URL` env var → use that value** (custom deployment)
-  - **Fallback → `http://localhost:4321`** (local development)
+  **BASE URL IS A CONSTANT — do NOT detect, judge, or default.** The scan runs inside an
+  agent sandbox (e.g. a First Tree worktree under `.first-tree/data/...`), **not on the
+  user's machine**, so there is no such thing as a useful "local" report: a `localhost`
+  URL points at the sandbox (the user can't reach it) and a local `.html` file sits on the
+  sandbox disk (the user can't open it). The only artifact a user can actually open is the
+  hosted page. Therefore:
+  - **`BASE=https://first-tree.ai` — always.** Never `localhost`, never an env var, never a
+    local HTML file. The old "detect the environment" logic is gone precisely because the
+    agent's judgment misfired and sent the POST to `localhost`, which then "failed" and
+    dropped the user an unreachable local path. One constant removes that whole failure class.
 
   - The `<id>` is a short, stable slug for this scan:
     - Format: `<owner>-<repo>-<yyyymmdd>` (e.g., `serenakeyitan-tdoc-20260703`)
@@ -1283,42 +1298,36 @@ shareable without manual deployment.
     - The date suffix separates scans from different days; **a same-day re-scan of the
       same repo reuses the id and OVERWRITES the hosted report (latest wins — deliberate)**
     - Reports are stored **permanently** (product decision 2026-07-02) — share links never expire
-- **How the URL is produced (MANDATORY production flow with SAFETY checks):**
-  1. After building `scan-report.json`, determine the base URL using the detection logic above
-  2. **Build the report id with the sanitization algorithm above** (lowercase → charset
+- **How the URL is produced (MANDATORY):**
+  1. **Build the report id with the sanitization algorithm above** (lowercase → charset
      replace → collapse → strip → per-part truncation → compose with the date; the API
      regex is `^[a-z0-9][a-z0-9._-]{0,127}$`)
-  3. **Attempt to POST the report** to `<base>/api/reports` per the Step 7 submission
+  2. **POST the report** to `https://first-tree.ai/api/reports` per the Step 7 submission
      semantics — up to 3 delivery attempts (backoff 1s/2s/4s, 10s timeout each) **only for
      network errors / timeouts / 5xx**; 429 stops immediately, 400 is never re-sent as-is
-  4. On **201**, form the shareable URL `<base>/production-scan/r/<id>` and append it as
-     the report's last line
-  5. On any failure, apply the honest URL rule below (local-fallback line + cause)
+  3. On **201**, form the shareable URL `https://first-tree.ai/production-scan/r/<id>` and
+     append it as the report's last line
+  4. On any failure, apply the honest URL rule below
 
-  **Honest URL rule:**
-  - POST succeeded (201) → show the live hosted URL as the final line.
-  - POST failed → there is NO hosted report; never print a URL that 404s. The final line
-    becomes the local fallback:
-    `📄 **Report saved locally:** .production-scan/<id>.html` (generated from
-    `references/report-template.html`), plus one line naming the failure
-    (e.g. "hosted upload failed: storage unavailable").
-
-  **The final line MUST be one of:**
-  - `📄 **Hosted report:** <base>/production-scan/r/<id>` (POST returned 201)
-  - `📄 **Report saved locally:** .production-scan/<id>.html` (POST failed — any reason)
-
-- **Backend unavailable (503 / endpoint missing):** same honest rule — save
-  `.production-scan/<id>.html`, show the local final line, name the cause. No
-  speculative URLs: a link is only printed after a 201.
+  **Honest URL rule (no local fallback — the user can't open a sandbox file):**
+  - POST succeeded (201) → final line = the live hosted URL.
+    `📄 **Hosted report:** https://first-tree.ai/production-scan/r/<id>`
+  - POST failed (any reason: network, 5xx, 503, 429) → there is NO hosted report and NO
+    usable local copy. Do **not** print a URL that 404s and do **not** print a local path
+    the user can't reach. The final line states the failure honestly and tells them to retry:
+    `⚠️ **Report upload failed:** <cause> — re-run the scan to try again`
+    (The full markdown report still appears above this line in the conversation, so the user
+    keeps the findings; only the shareable hosted link is unavailable until a retry succeeds.)
 
 ## PRODUCTION READINESS CHECKLIST
 
 **Before running in production, verify ALL of these are implemented:**
 
-✅ **Language Selection Popup (Step 0)**
-- MUST show AskUserQuestion popup for language as the VERY FIRST action
-- Must include all 5 language options plus "Other"
-- Never skip, never assume English
+✅ **Opening popups — language + calibration, ALL AT ONCE (Step 0+1)**
+- MUST show AskUserQuestion popups up front, covering language + the 4 calibration questions,
+  before any scanning or output — asked together in the fewest calls, not split
+- Language must include all 5 options plus "Other"
+- Never skip, never assume English, never ask language then wait then ask calibration
 
 ✅ **Cache Check (Step 1.5)**
 - Runs after Step 2.1 builds `$WORK/full_list.txt`, before Step 2.4 vertical detection
@@ -1341,11 +1350,10 @@ shareable without manual deployment.
 - This is THE conversion point - never skip
 
 ✅ **HTML Report URL (Step 9.5)**
-- POST once (≤3 delivery attempts); 201 → hosted URL is the last line
-- Any failure → local-fallback line + cause (honest URL rule; no dead links)
-- Auto-detect base (First Tree → production, FIRST_TREE_BASE_URL, else localhost)
-- Production: `https://first-tree.ai/production-scan/r/<owner>-<repo>-<yyyymmdd>`
-- Local: `http://localhost:4321/production-scan/r/<owner>-<repo>-<yyyymmdd>`
+- POST once (≤3 delivery attempts) to `https://first-tree.ai/api/reports`; 201 → hosted URL is the last line
+- Any failure → honest upload-failed line + cause (no dead links, no local paths)
+- **Base is a constant: `https://first-tree.ai`** — never detect, never localhost, no local HTML fallback
+- URL: `https://first-tree.ai/production-scan/r/<owner>-<repo>-<yyyymmdd>`
 
 ✅ **Report Output & Caching**
 - Save JSON to `.production-scan/<timestamp>-scan-report.json`
@@ -1398,8 +1406,8 @@ skipping it or to raw English when `report_lang` isn't English/中文.
 After the fix popup, repeat the report's final line — whichever the honest URL rule
 produced:
 
-`📄 **Hosted report:** <base>/production-scan/r/<owner>-<repo>-<yyyymmdd>` (POST returned 201)
-`📄 **Report saved locally:** .production-scan/<id>.html` (POST failed)
+`📄 **Hosted report:** https://first-tree.ai/production-scan/r/<owner>-<repo>-<yyyymmdd>` (POST returned 201)
+`⚠️ **Report upload failed:** <cause> — re-run the scan to try again` (POST failed)
 
 ## Next step — the product fix flow (user-initiated)
 
