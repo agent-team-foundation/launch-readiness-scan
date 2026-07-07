@@ -62,10 +62,14 @@ restate or second-guess its rules here.
      skip, never assume English, never split language from calibration. A re-scan may offer
      "same calibration as last time?" as a shortcut, still up front (see Step 1).
   2. **Closing choice (Step 10)** — after the report is published. The "What next?" multi-select
-     that GATES everything else: file GitHub issues (opt-in) · fix these → build your First Tree team
-     (the conversion) · neither. The conversion point. Never skip.
-  Publishing the report to S3 (Step 9.5) is **automatic — no popup**. GitHub issue filing (Step 9)
-  is **never automatic** — it runs ONLY if the user opts into it in the closing popup.
+     that gates the **repo-write and conversion actions**: file GitHub issues (opt-in) · fix these →
+     build your First Tree team (the conversion) · neither. The conversion point. Never skip.
+  **Scope of the gate (precise):** the popup gates **issue filing and the fix→team handoff only**.
+  Publishing the report to S3 (Step 9.5) is a **separate, automatic step that runs BEFORE the popup**
+  (no popup, no consent) — it writes only a bounded-evidence report to an unguessable, expiring URL,
+  not to the user's repo. So "nothing happens without opt-in" is about **writes to the user's repo
+  and the conversion**, never about publish. GitHub issue filing (Step 9) is **never automatic** — it
+  runs ONLY if the user opts into it in the closing popup.
   Do not add any other interactive prompt; do not remove one of these two.
 - **GitHub issues are NEVER filed automatically.** Issues are filed ONLY if the user picks "file
   issues" in the Step 10 closing popup — and then only on a public repo the trial agent's `gh` can
@@ -1384,20 +1388,32 @@ translated idiomatically into that language — a short header (**≤12 characte
 ones above). The popup is mandatory in every language; never skip it or fall back to raw English
 when `report_lang` isn't English/中文.
 
-**Choice rules:**
-- **Multi-select.** "File issues" and "Fix these" can BOTH be chosen — execute each chosen branch in
-  Step 9 / the conversion handoff (Stage 6).
-- **"Neither" is mutually exclusive** with the other two. If the host returns a contradictory combo
-  (e.g. "Neither" + "File issues"), **re-ask** — do not guess which one they meant.
+**Which options to offer (decide BEFORE showing the popup, from state you already know):**
+- **Option 2 "Fix these" requires a published report.** The fix→team handoff carries
+  `&report=<report_key>` and the new team loads `<report_key>.json` from S3 — which does not exist
+  if Step 9.5 publish FAILED. So **when publish failed, omit option 2** (offering a conversion you
+  already know dead-ends is worse than not offering it); the popup becomes "File issues / Neither".
+- **Option 1 "File issues" requires a writable public repo** (public repo + working `gh` auth —
+  private repos never reach this skill). Best-effort pre-check: if you can already tell it will
+  fail, **omit option 1**. If you can't tell cheaply, leave it in — Step 9's honest-failure path is
+  the real backstop (it tells the user plainly if filing then can't run; never a silent-automatic claim).
+- If BOTH option 1 and option 2 are unavailable, still show the popup with just "Neither" (the
+  popup is mandatory) — or state plainly that neither next-step is available and stop.
+
+**Interpreting the answer:**
+- **Multi-select.** "File issues" and "Fix these" can BOTH be chosen — execute each chosen (and
+  still-available) branch in Stage 6.
+- **"Neither" is mutually exclusive** with the other two.
+- **Empty / dismissed / unparseable → do NOTHING (treat as Neither).** If the host returns no
+  selection, the user dismisses the popup, or a plain-text reply contains no recognizable option,
+  **never default to filing issues or the handoff** — a repo write / conversion must be an explicit
+  pick. You MAY re-ask **once**; if the second answer is still empty/contradictory/unparseable,
+  fall back to Neither and move on. **Re-ask at most once total** — never loop.
 - **Plain-text fallback (host has no structured-question tool):** send ONE numbered message —
   "What next? Reply with all that apply (e.g. `1 and 2`): 1) File GitHub issues  2) Fix these → build
-  your First Tree team  3) Neither" — and parse the reply for the numbers; apply the same
-  mutual-exclusion rule ("3" cannot combine with "1"/"2" → re-ask).
-- **Know whether issue-filing can even run BEFORE offering it.** "File issues" requires a **public
-  repo** the trial agent's `gh` can write to (public repo + working `gh` auth — private repos never
-  reach this skill). If that precondition already fails, either omit option 1, or, if the user picks
-  it and filing then fails, tell them honestly (see Step 9's read-only path) — do NOT reuse any
-  silent-automatic wording.
+  your First Tree team  3) Neither". Parse by extracting the digit tokens `1` / `2` / `3` from the
+  reply; ignore surrounding words. `3` combined with `1`/`2` is contradictory → re-ask once → Neither.
+  No digit found → treat as empty (above).
 
 **Then repeat the report's final line** — whichever the honest-URL rule produced
 (`📄 **Hosted report:** …` on a successful publish, or `⚠️ **Report upload failed:** … — re-run the

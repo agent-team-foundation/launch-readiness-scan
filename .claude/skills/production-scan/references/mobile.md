@@ -1,10 +1,10 @@
 # Mobile app security (`key: mobile`)
 
 Reference module for the `mobile` vertical: React Native / Expo / native (Swift/Kotlin) client
-surfaces. Five sections in the `_TEMPLATE.md` order. Per SKILL.md honesty rule (L71-75): only
+surfaces. Five sections in the `_TEMPLATE.md` order. Per the SKILL.md honesty rule: only
 confirmed/provable findings may be fatal; needs-check capped at serious.
 
-Evidence + confidence per SKILL.md L724-737 (pinned shape + enum). Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table). Findings object is **closed** (`id / severity / confidence / evidence /
+Evidence + confidence per the SKILL.md pinned evidence shape + confidence enum. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table). Findings object is **closed** (`id / severity / confidence / evidence /
 rule / fix` only) — no separate "explanation" field; the "why it matters" goes in `evidence`, the
 copy-pasteable remediation in `fix`.
 
@@ -268,10 +268,10 @@ the deep-link param is untrusted input reaching a navigation sink with no allowl
 
 ## 5. Evidence + fix
 
-Evidence shape + closed findings object per SKILL.md L724-737 and the header above; bounded-evidence
-rule (never paste a raw secret/token; truncate to prefix + `…`) per SKILL.md L76-78.
+Evidence shape + closed findings object per the SKILL.md evidence schema and the header above; bounded-evidence
+rule (never paste a raw secret/token; truncate to prefix + `…`) per the SKILL.md bounded-evidence rule.
 
-Deterministic `id` + canonical `rule` per SKILL.md L749-754 (`id = "mobile-<check>-<normalized-anchor>"`,
+Deterministic `id` + canonical `rule` per the SKILL.md id/rule spec (`id = "mobile-<check>-<normalized-anchor>"`,
 e.g. `mobile-m1a-session_ts_12`). Canonical rule one-liners (byte-identical across runs):
 
 | check | `rule` (canonical one-liner) |
