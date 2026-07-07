@@ -5,7 +5,7 @@
   "owner": "serenakeyitan",
   "report_lang": "en",
   "tier": "Launch-ready",
-  "tier_source": "calibration",
+  "tier_source": "inferred-default",
   "verdict": "Not yet",
   "verdict_reason": "2 serious findings (rate limiting, security headers)",
   "verdict_quip": "Not a developer. An LLM's copy-paste button with commit access.",

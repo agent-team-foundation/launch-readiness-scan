@@ -262,8 +262,8 @@ Confidence column = one enum per finding (per SKILL.md). The *exposure* is `conf
 material visible in repo); unverifiable riders (validity/pushed/prod-use) go in the evidence text,
 e.g. `"src/db.ts:7 — Supabase service_role key hardcoded (current validity unverified)"`.
 
-Tier rule (`references/tiers.md`): highest tier any answer implies; **detected reality upgrades the
-tier — only on real (non-dead) usage** of a live credential / a real `users`+`password` table (a
+Tier rule (`references/tiers.md`): tier is inferred from the code (default Launch-ready); **detected
+reality sets/upgrades the tier — only on real (non-dead) usage** of a live credential / a real `users`+`password` table (a
 `sk_live_` in dead docs does NOT upgrade). An exposed service-equivalent key (`sb_secret_`,
 `service_role`, admin `private_key`) is `fatal` at every tier → verdict floor `Do not launch`.
 

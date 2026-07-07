@@ -309,8 +309,8 @@ Notes:
   wildcard is minor/needs-check (often an intentional public API). Literal-`*`+credentials is
   browser-rejected → minor.
 - Every † row is `needs-check` → never exceeds serious (the two cap-minor rows never exceed minor).
-- Tier rule (`references/tiers.md`): highest tier any answer implies; detected reality upgrades the
-  tier on real (non-dead) usage.
+- Tier rule (`references/tiers.md`): tier is inferred from the code (default Launch-ready); detected
+  reality sets/upgrades the tier on real (non-dead) usage.
 
 ## 4. Calibrated examples (2–3)
 

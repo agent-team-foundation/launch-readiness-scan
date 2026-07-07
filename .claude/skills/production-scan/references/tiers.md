@@ -1,9 +1,10 @@
 # Audit tiers — selection & the bar per tier
 
-The calibration answers (mainly **scale**, **real user data**, and **money**) map to one of three
-tiers. Each tier defines **which verticals are in scope** and **how strict "pass" is**. The model
-still judges each finding by its module's rules; the tier sets the bar (via each module's per-tier
-severity table).
+The tier is **inferred from the code** — the user is not asked (SKILL.md step 0.2). The detected
+signals (mainly **scale**, **real user data**, and **money**) map to one of three tiers, defaulting to
+**Launch-ready**. Each tier defines **which verticals are in scope** and **how strict "pass" is**. The
+model still judges each finding by its module's rules; the tier sets the bar (via each module's
+per-tier severity table).
 
 ## The three tiers
 
@@ -34,21 +35,25 @@ vertical is scanned.
 
 ## Selection rule
 
-1. **Take the highest tier any answer implies.** Handles payment data OR charging money → **Scale** (unconditional, highest stakes); other real user data / hundreds of users → at least Launch-ready, even if
-   "10 users". Charging money → Scale.
-2. **Detected reality overrides a softer answer and upgrades the tier (the honesty rule).** If the
-   user says "no real user data" but the code has a `users` table with a `password` column, or a
-   Stripe key, bump to at least Launch-ready and say so in the report:
-   `"You said no user data, but I found <X> — judging at Launch-ready."` Never audit below what the
-   code clearly does.
-3. **State the chosen tier in the report**, so the user sees the bar they're judged against:
-   `"Not yet — judged at Launch-ready level."`
+1. **Default to Launch-ready.** Absent a hard signal, judge at **Launch-ready** — the safe middle bar,
+   where most vibe-coded repos land.
+2. **Take the highest tier any detected signal implies.** Real (non-dead) payment handling — a Stripe
+   key, a `charges`/`subscriptions` table — OR evidence of thousands+ of real users → **Scale**
+   (highest stakes), even for a small-looking repo. A `users`/`password` table, real auth, a deploy
+   target, or any personal data keeps it at Launch-ready (the default).
+3. **Drop to Hobby/Demo only when unmistakable** — a static/local-only project with no server, no auth,
+   no persisted user data, no deploy target. When in doubt, stay at Launch-ready; never audit below what
+   the code clearly does.
+4. **State the chosen tier in the report, and that it was inferred**, so the user sees the bar and can
+   correct it cheaply: `"Not yet — judged at Launch-ready (inferred from the code). Tell me if it's a
+   demo or handles payments and I'll re-scan."`
 
-## Minimum viable calibration
+## No blocking on the tier
 
-Q1 (scale) + Q2 (real user data) alone are enough to pick a tier. If the user answers the first
-batch and bails, run at the inferred tier rather than blocking. Q3–Q4 refine scope and the
-report's wording; Q4 can still upgrade the tier (charging money → Scale), but the floor never drops.
+The tier never blocks the scan: it defaults to Launch-ready and the code decides the rest. Missing or
+ambiguous signals just leave it at the default — never stall waiting for a user answer, because the
+user is never asked. The report states the tier was inferred and invites a one-line correction, so the
+only case where the tier costs the user any attention is when the inference is wrong.
 
 ## Tier → verdict (handled in SKILL.md)
 

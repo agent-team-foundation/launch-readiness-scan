@@ -12,8 +12,9 @@ not a self-install tool — there is no separate standalone product to set up.
 
 1. **Picks a language** — asks once what language you want the report in (中文 / English /
    日本語 / …); all the human prose comes out in that language.
-2. **Calibrates** to your project by asking 4 short questions (expected scale, whether it
-   handles real user data, launch stage, project type). The answers pick an **audit tier**.
+2. **Infers the audit tier** from the code — no questionnaire. It defaults to **Launch-ready**
+   and lets hard signals (a Stripe key, a users/password table) move it, then states the tier was
+   inferred and lets you correct it in one line if the guess is wrong.
 3. **Detects** what the project actually is and audits only the **applicable** verticals — no
    fixed checklist, no inventing an auth finding for a static site.
 4. **Judges** each finding `fatal / serious / minor / pass` by per-tier rules, then maps findings
@@ -34,16 +35,17 @@ not a self-install tool — there is no separate standalone product to set up.
 | **Launch-ready** | hundreds of users, or handles real data, or about to launch | No exposed secrets, no open data, inputs validated, prod/dev split |
 | **Scale / Commercial** | thousands+ users, or charging money, or live at size | Launch-ready + won't fall over under load + you'll know when it breaks |
 
-The scanner takes the **highest** tier any answer implies, and if the code is riskier than your
-answers claimed, detected reality wins and upgrades the tier.
+The scanner infers the tier from the code (it doesn't ask): it defaults to Launch-ready and takes the
+**highest** tier the detected signals imply — real payment handling or thousands of users push it to
+Scale. The report says the tier was inferred and lets you correct it in one line.
 
 ## How it's used
 
 You don't install this yourself. From the [first-tree.ai](https://first-tree.ai) production-scan
 landing page you connect a repo; First Tree spins up a trial agent that clones this repo, runs the
-`production-scan` skill against your code, and posts the report back in the chat. The skill picks a
-report language, asks a few short calibration questions, runs the applicable audits, and produces
-the scored verdict — then offers to file issues or hand the findings to a First Tree team to fix.
+`production-scan` skill against your code, and posts the report back in the chat. The skill asks one
+thing — your report language — then infers the audit tier from the code, runs the applicable audits,
+and produces the scored verdict — then offers to file issues or hand the findings to a First Tree team to fix.
 
 The skill is authored in [Claude Code](https://claude.com/claude-code) skill format
 (`.claude/skills/production-scan/`); the trial runtime clones and follows it. Changes to the scan
