@@ -4,7 +4,7 @@ Reference module for the `mobile` vertical: React Native / Expo / native (Swift/
 surfaces. Five sections in the `_TEMPLATE.md` order. Per the SKILL.md honesty rule: only
 confirmed/provable findings may be fatal; needs-check capped at serious.
 
-Evidence + confidence per the SKILL.md pinned evidence shape + confidence enum. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table). Findings object is **closed** (`id / severity / confidence / evidence /
+Evidence + confidence per the SKILL.md pinned evidence shape + confidence enum. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md closed id-prefix table). Findings object is **closed** (`id / severity / confidence / evidence /
 rule / fix` only) — no separate "explanation" field; the "why it matters" goes in `evidence`, the
 copy-pasteable remediation in `fix`.
 
@@ -16,7 +16,7 @@ role flag, an `isPremium` field) runs on hardware the attacker controls and can 
 (Frida/objection). So the single organizing principle is: **the client is untrusted — secrets and
 authority live on the server, the client only holds a session token.**
 
-**Scope vs `secrets` and `auth` (ownership matrix, SKILL.md Step 4):**
+**Scope vs `secrets` and `auth` (ownership matrix, SKILL.md ownership matrix):**
 - **`secrets` owns credential MATERIAL.** A live third-party secret key (`sk_live_`, an OpenAI key,
   an AWS secret) bundled into the app is **exposed credential material — `secrets` emits it**, at its
   table's severity. This module **DETECTS** the bundling for the mobile-context narrative

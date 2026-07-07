@@ -5,14 +5,14 @@ SKILL.md honesty rule: findings whose limiter could live at the edge/platform ar
 `needs-check` (capped at `serious`); a client-trusted counter or a world-writable counter store is
 statically provable and may reach `fatal`.
 
-Evidence + confidence use the SKILL.md pinned evidence shape + confidence enum. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table).
+Evidence + confidence use the SKILL.md pinned evidence shape + confidence enum. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md closed id-prefix table).
 
 **This is the #1 vibe-coded miss.** AI assistants scaffold auth/OTP/AI-proxy/signup handlers and
 almost never wire a limiter — the tdoc case (a GitHub Device Flow proxy with **zero** throttle) is the
 archetype. Be exhaustive about *which* endpoints need it and *why*; a single unthrottled auth or
 LLM/SMS endpoint is a launch blocker, not a nice-to-have.
 
-**Ownership (SKILL.md Step 4 matrix — this module is the canonical owner of the "no / bypassable rate
+**Ownership (SKILL.md ownership matrix — this module is the canonical owner of the "no / bypassable rate
 limit" fact).**
 - This vertical **owns and emits** every rate-limit finding: an endpoint with no limiter, a limiter
   that is bypassable, a limiter on the wrong endpoints, an edge-only rule where an in-app cap is
@@ -39,7 +39,7 @@ limit" fact).**
   limiter* this module reads to exonerate/needs-check a route; `deploy-config` owns generic prod/dev
   config split, not the rate-limit verdict.
 
-Emit the closed `findings[]` schema from SKILL.md Step 7 (`id / severity / confidence / evidence /
+Emit the closed `findings[]` schema from SKILL.md schema (`id / severity / confidence / evidence /
 rule / fix`). This module's `provable` / `needs-check` tags map to `confidence` per the SKILL.md confidence enum (`confirmed` / `needs-check`)
 (`provable` → `confirmed`, `needs-check` → `needs-check`); they are not emitted fields.
 
@@ -240,7 +240,7 @@ flag. **Absence-of-a-limiter has no offending line** — anchor to the *endpoint
 to a limiter that isn't there, and put the absence + the searched scope in the description. One anchor
 per route so re-runs are deterministic.
 
-**Deterministic `id` + canonical `rule` (SKILL.md Step 4).** `id =
+**Deterministic `id` + canonical `rule` (SKILL.md ownership matrix).** `id =
 "rate-limiting-<check>-<normalized-anchor>"` (anchor = evidence `path:line`, non-alphanumerics → `_`,
 e.g. `rate-limiting-r1-app_api_auth_device_start_route_ts_3`, `rate-limiting-r10-repo_0`). The `rule`
 is the exact canonical one-liner for the finding type — same type ⇒ byte-identical `rule` across runs:
