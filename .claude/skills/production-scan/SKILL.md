@@ -223,6 +223,15 @@ it) — an empty `${KEY}` would upload to `…/.json`/`…/.html`. `<ISO-date>` 
 the JSON artifact.
 
 ```bash
+# 0. point the AWS CLI at the real credentials FIRST. The hosted trial runtime sets HOME to the
+#    agent workspace, so the CLI's default ~/.aws lookup resolves to the workspace and MISSES the
+#    credentials at /home/ubuntu/.aws — the publish then fails with "Unable to locate credentials".
+#    Export the file paths explicitly (a path, not a secret). Guarded so off-runtime (where these
+#    files don't exist) the default ~/.aws resolution is left intact.
+if [ -f /home/ubuntu/.aws/credentials ]; then
+  export AWS_SHARED_CREDENTIALS_FILE=/home/ubuntu/.aws/credentials
+  export AWS_CONFIG_FILE=/home/ubuntu/.aws/config
+fi
 # 1. the handoff artifact first — data before the pointer
 aws s3 cp ".production-scan/<ISO-date>-scan-report.json" "s3://first-tree-report/${KEY}.json" --content-type application/json
 # 2. the user-facing page second — it only goes live once its JSON is in place
@@ -234,7 +243,11 @@ aws s3 cp ".production-scan/${KEY}.html" "s3://first-tree-report/${KEY}.html" --
   fix→team handoff artifact).
 - **AWS credentials and region come from the runtime env** — never hardcode a key, secret, token,
   or region in the skill or the command. The credentials only need `PutObject` on the bucket
-  (write-only): nothing in this flow reads, lists, or deletes objects.
+  (write-only): nothing in this flow reads, lists, or deletes objects. **Do not rely on `HOME` to
+  find them:** the hosted runtime points `HOME` at the agent workspace, so the CLI's default `~/.aws`
+  lookup misses the real `/home/ubuntu/.aws/{credentials,config}` — step 0 above exports those paths
+  explicitly (guarded, so off-runtime the default resolution still applies). A publish that fails with
+  "Unable to locate credentials" is this `HOME` mismatch, not a missing key.
 - **Gated publish: the link is emitted only after BOTH uploads succeed.** This is a gate, not a
   transaction — two `aws s3 cp` calls are not atomic, but each single-object PUT is (S3 never
   leaves a partial object), so JSON-first ordering makes the failure states exactly two:
