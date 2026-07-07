@@ -41,6 +41,42 @@ test('rendered page carries the report content and no unfilled tokens', () => {
   assert.doesNotMatch(html, /<template id="tpl-[a-z-]+">/, 'item templates stripped from output');
 });
 
+test('blockers and minors render under separate banners (minors never under Must-Fix)', () => {
+  const { html } = renderReport(fixture(), template, { date: DATE });
+  // fixture = 2 High blockers + 5 Medium minors
+  assert.match(html, /Must-Fix Before Launch/);
+  assert.match(html, /Also Noted \(5\)/);
+  // the Must-Fix banner must come BEFORE the Also Noted banner, and no Medium
+  // tag may appear before the Also Noted banner (i.e. not under Must-Fix).
+  const mustFixIdx = html.indexOf('Must-Fix Before Launch');
+  const alsoIdx = html.indexOf('Also Noted');
+  assert.ok(mustFixIdx > 0 && alsoIdx > mustFixIdx, 'Also Noted comes after Must-Fix');
+  const underMustFix = html.slice(mustFixIdx, alsoIdx);
+  assert.doesNotMatch(underMustFix, /ftag-medium/, 'no Medium (minor) card under the Must-Fix banner');
+});
+
+test('a minor-only report shows no Must-Fix banner and the clean-side CTA', () => {
+  const scan = fixture();
+  scan.mustfix = scan.mustfix.filter((f) => f.tag === 'Medium'); // drop the 2 blockers
+  scan.summary = { fatal: 0, serious: 0, minor: scan.mustfix.length, n_a: 0 };
+  const { html } = renderReport(scan, template, { date: DATE });
+  assert.doesNotMatch(html, /Must-Fix Before Launch/, 'no Must-Fix banner when there are no blockers');
+  assert.match(html, /Also Noted/);
+  assert.match(html, /No blockers/, 'clean-side CTA, not "want them all fixed"');
+});
+
+test('card headline emoji comes from verdict_emoji, falls back to 🤖, and is injection-safe', () => {
+  assert.match(renderReport(fixture(), template, { date: DATE }).html, /🤖 Prompt-and-Pray Merchant/,
+    'fixture has no verdict_emoji → falls back to 🤖');
+  const withEmoji = fixture();
+  withEmoji.verdict_emoji = '🏠';
+  assert.match(renderReport(withEmoji, template, { date: DATE }).html, /🏠 Prompt-and-Pray Merchant/);
+  const evil = fixture();
+  evil.verdict_emoji = '<img src=x>';
+  assert.match(renderReport(evil, template, { date: DATE }).html, /🤖 Prompt-and-Pray Merchant/,
+    'a markup-bearing verdict_emoji is rejected → 🤖 fallback');
+});
+
 test('report_key ignores volatile fields and tracks the finding set', () => {
   const base = computeReportKey(fixture(), DATE);
   const movedTimestamp = fixture();
