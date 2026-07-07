@@ -41,6 +41,72 @@ test('rendered page carries the report content and no unfilled tokens', () => {
   assert.doesNotMatch(html, /<template id="tpl-[a-z-]+">/, 'item templates stripped from output');
 });
 
+test('blockers and minors render under separate banners (minors never under Must-Fix)', () => {
+  const { html } = renderReport(fixture(), template, { date: DATE });
+  // fixture = 2 High blockers + 5 Medium minors
+  assert.match(html, /Must-Fix Before Launch/);
+  assert.match(html, /Also Noted \(5\)/);
+  // the Must-Fix banner must come BEFORE the Also Noted banner, and no Medium
+  // tag may appear before the Also Noted banner (i.e. not under Must-Fix).
+  const mustFixIdx = html.indexOf('Must-Fix Before Launch');
+  const alsoIdx = html.indexOf('Also Noted');
+  assert.ok(mustFixIdx > 0 && alsoIdx > mustFixIdx, 'Also Noted comes after Must-Fix');
+  const underMustFix = html.slice(mustFixIdx, alsoIdx);
+  assert.doesNotMatch(underMustFix, /ftag-medium/, 'no Medium (minor) card under the Must-Fix banner');
+});
+
+test('a minor-only report shows no Must-Fix banner and the clean-side CTA', () => {
+  const scan = fixture();
+  scan.mustfix = scan.mustfix.filter((f) => f.tag === 'Medium'); // drop the 2 blockers
+  scan.summary = { fatal: 0, serious: 0, minor: scan.mustfix.length, n_a: 0 };
+  const { html } = renderReport(scan, template, { date: DATE });
+  assert.doesNotMatch(html, /Must-Fix Before Launch/, 'no Must-Fix banner when there are no blockers');
+  assert.match(html, /Also Noted/);
+  assert.match(html, /No blockers/, 'clean-side CTA, not "want them all fixed"');
+});
+
+test('card headline emoji: single grapheme passes, everything else falls back to 🤖', () => {
+  const withEmoji = (v) => { const s = fixture(); s.verdict_emoji = v; return renderReport(s, template, { date: DATE }).html; };
+  assert.match(renderReport(fixture(), template, { date: DATE }).html, /🤖 Prompt-and-Pray Merchant/,
+    'absent → 🤖 fallback');
+  assert.match(withEmoji('🏠'), /🏠 Prompt-and-Pray Merchant/, 'a single emoji passes');
+  assert.match(withEmoji('🏳️‍🌈'), /🏳️‍🌈 Prompt-and-Pray Merchant/, 'a ZWJ emoji passes whole (not truncated)');
+  assert.match(withEmoji('<img src=x>'), /🤖 Prompt-and-Pray Merchant/, 'markup → 🤖');
+  assert.match(withEmoji('LOL'), /🤖 Prompt-and-Pray Merchant/, 'multi-grapheme text → 🤖');
+  assert.match(withEmoji('💀💀💀'), /🤖 Prompt-and-Pray Merchant/, 'multi-emoji run → 🤖');
+});
+
+test('a clean scan (no findings) renders no Must-Fix / Also-Noted banner and the clean CTA', () => {
+  const scan = fixture();
+  scan.mustfix = [];
+  scan.summary = { fatal: 0, serious: 0, minor: 0, n_a: 0 };
+  const { html } = renderReport(scan, template, { date: DATE });
+  assert.doesNotMatch(html, /Must-Fix Before Launch/);
+  assert.doesNotMatch(html, /Also Noted/);
+  assert.doesNotMatch(html, /<table class="rc-fixtable">\s*<tbody>\s*<\/tbody>/, 'no empty fix table');
+  assert.match(html, /No blockers/);
+});
+
+test('a Critical (fatal) finding lands under Must-Fix, not Also Noted', () => {
+  const scan = fixture();
+  scan.mustfix = [
+    { tag: 'Critical', title: 'leaked key', roast: 'r', evidence: 'a.ts:1 — x', cause: 'c', fix: 'f', verify: 'v' },
+    ...scan.mustfix.filter((f) => f.tag === 'Medium'),
+  ];
+  scan.summary = { fatal: 1, serious: 0, minor: scan.mustfix.length - 1, n_a: 0 };
+  const { html } = renderReport(scan, template, { date: DATE });
+  const mustFixIdx = html.indexOf('Must-Fix Before Launch');
+  const alsoIdx = html.indexOf('Also Noted');
+  assert.ok(mustFixIdx > 0 && alsoIdx > mustFixIdx);
+  assert.match(html.slice(mustFixIdx, alsoIdx), /ftag-critical/, 'the Critical card is under Must-Fix');
+});
+
+test('an invalid mustfix tag fails validation (no silent demotion)', () => {
+  const scan = fixture();
+  scan.mustfix[0].tag = 'Blocker';
+  assert.throws(() => renderReport(scan, template, { date: DATE }), /invalid tag "Blocker"/);
+});
+
 test('report_key ignores volatile fields and tracks the finding set', () => {
   const base = computeReportKey(fixture(), DATE);
   const movedTimestamp = fixture();
