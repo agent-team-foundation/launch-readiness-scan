@@ -1,59 +1,22 @@
-# Onboarding — install & run the production-scan skill
+# The production-scan — how it runs & how to read the report
 
-This is the **local Claude Code skill** behind the first-tree production-scan landing page. It reads
-a repo statically and tells you how far it is from safe-to-launch. This guide covers installing it,
-running your first scan, and reading the report.
+This is the `production-scan` skill behind the [first-tree.ai](https://first-tree.ai) production-scan
+landing page. You don't install or run it yourself: from the landing page you connect a repo, and the
+First Tree trial agent clones this repo and runs the skill against your code, then posts the report
+back in the chat. This guide explains what the scan does and how to read what it produces.
 
-> Scope note: this is the *scanner skill* only. The in-product (cloud) onboarding flow — sign-in,
-> connect-computer, the rendered report card — is a separate surface and is not covered here.
+> Scope note: this covers the *scanner skill* only. The surface around it — sign-in, connect-repo,
+> the rendered report card — is a separate concern and is not covered here.
 
 ---
 
-## 1. Prerequisites
+## How it runs
 
-- [Claude Code](https://claude.com/claude-code) (CLI, desktop, or IDE extension).
-- The repo you want to scan, checked out locally.
-- That's it — the scan is **static** (it reads files; it never runs your project) and needs no
-  build, no DB connection, and no secrets.
+The scan is **static** — it reads files, it never runs your project, so it needs no build, no DB
+connection, and no secrets. The trial agent clones this repo, follows `SKILL.md`, reads the repo you
+connected, and produces the report. There is nothing to set up on your side.
 
-## 2. Install (pick one)
-
-A Claude Code skill is auto-discovered from a `.claude/skills/<name>/SKILL.md` directory. Put this
-skill on one of the discovery paths:
-
-### Option A — user-level (recommended: available in every project)
-
-```bash
-git clone https://github.com/agent-team-foundation/launch-readiness-scan.git
-mkdir -p ~/.claude/skills
-# symlink keeps it updated with `git pull`; use cp -R instead if you prefer a copy
-ln -s "$PWD/launch-readiness-scan/.claude/skills/production-scan" ~/.claude/skills/production-scan
-```
-
-### Option B — per-project (vendor it into one repo)
-
-```bash
-# from the repo you want to scan
-mkdir -p .claude/skills
-cp -R /path/to/launch-readiness-scan/.claude/skills/production-scan .claude/skills/production-scan
-```
-
-### Verify it loaded
-
-Open Claude Code and check the skill is discoverable (e.g. `/help` or the skills list shows
-`production-scan`). If you installed while Claude Code was open, start a new session so it re-scans
-the skills directories.
-
-## 3. Run your first scan
-
-Open Claude Code **in the repo you want to check**, and ask in plain English — anything matching the
-skill's triggers works:
-
-> *"Is my project production ready?"*
-> *"Scan my repo before I launch."*
-> *"Is my vibe-coded app safe to ship?"*
-
-What happens, in order:
+## What happens in a scan
 
 1. **Language.** First you're asked what language to write the report in (中文 / English /
    日本語 / …). All the human prose comes out in that language; the technical surface
@@ -72,24 +35,22 @@ What happens, in order:
    an auth finding) and runs only those, collecting `file:line` evidence.
 5. **Verdict + report.** A deterministic verdict — **Ready to launch / Almost there / Not yet / Do
    not launch** — rendered as a savage, screenshot-worthy scorecard (the blockers roasted, the
-   *fixes* kept dead-serious and copy-pasteable). Automatically files a GitHub issue per fatal/serious finding in the scanned repo (skipped only if the repo is read-only or `gh` auth is missing).
+   *fixes* kept dead-serious and copy-pasteable), and published as a shareable page. **Nothing is
+   written to your repo automatically** — a closing prompt asks what to do next (see below).
 
-## 4. Where the report goes
+## What the scan produces
 
-The scan writes to **`.production-scan/`** in the scanned repo:
+- **The chat report** — the savage scorecard, in your chosen language: the verdict card, the
+  8-dimension 0–100 breakdown, and a must-fix card per blocker (`Evidence` / `Root cause` /
+  `The fix` / `Verify`).
+- **A shareable hosted page** — a self-contained report at `report.first-tree.ai/<key>.html`. The
+  link expires after 7 days, and nobody sees it unless you share it.
+- **A machine-readable `scan-report.json`** — the source of truth the report is rendered from, and
+  the handoff artifact if you choose to fix the findings with a First Tree team (below).
 
-| File | What it is |
-| --- | --- |
-| `<ISO-date>-scan-report.json` | the machine-readable contract (the source of truth) |
-| `<ISO-date>-scan-report.md`   | the human report — the savage scorecard, in your chosen language |
-| `latest.json`                 | a copy of the newest JSON (re-scan diff, fix flow) |
+The scan carries **bounded evidence only** (`file:line — description`) — never raw secret values.
 
-`.production-scan/` is **git-ignored by default** — it carries bounded evidence (`file:line —
-description`), never raw secret values. Commit a report only if you choose to.
-
-A re-scan diffs against the previous JSON, so it can tell you *"fixed 2, 1 new since `<date>`."*
-
-## 5. Reading the verdict
+## Reading the verdict
 
 The verdict means **"safe to launch at YOUR stated tier,"** not "nice code." How findings map to it
 is a fixed table, not a vibe (same repo + same tier ⇒ same verdict):
@@ -109,21 +70,21 @@ Two honesty rules to know when reading findings:
   `service_role` key is a `secrets` finding; an open Firestore rule is an `auth` finding) — so the
   same problem is never double-counted.
 
-## 6. After the report — fixing
+If the scan reports **"everything is N/A,"** that's expected for a tiny static site with no backend —
+only `secrets` always applies. The report lists what was skipped and why.
 
-The scan **reports and offers**; it does not auto-edit your code. The report ends with a
-call-to-action — **log in to [First Tree](https://first-tree.ai) and it fixes every finding at
-once, free** — and each filed GitHub issue carries the same offer. Fixing is a separate,
-user-initiated step (the fix flow reads `latest.json`). Re-run the scan afterward to see progress
-against the previous report.
+## After the report — what next
 
-## Troubleshooting
+The scan **reports; it never edits your code.** After the report, a closing prompt asks what you want
+to do with the findings — pick any that apply:
 
-| Symptom | Fix |
-| --- | --- |
-| Skill doesn't appear / isn't invoked | Confirm `~/.claude/skills/production-scan/SKILL.md` (or the per-project path) exists, then start a fresh Claude Code session. |
-| "Everything is N/A" | Expected for a tiny static site with no backend — only `secrets` always applies. The report lists what was skipped and why. |
-| It asked no questions | You may have a prior `.production-scan/latest.json`; the skill offers "same calibration as last time?" — say no to re-answer. |
+- **File GitHub issues** — opt-in: one issue per blocker, filed in your repo (public repos only).
+- **Fix these → build your First Tree team** — spin up your own First Tree team whose agent works
+  through every fix and tracks them, using the report's `The fix` / `Verify` blocks as the spec.
+  This trial agent does not fix your repo itself.
+- **Neither** — just keep the report.
+
+Nothing is filed or changed unless you opt in.
 
 See [`DESIGN.md`](DESIGN.md) for the full rationale and [`REVIEWS.md`](REVIEWS.md) for how the skill
 was reviewed.
