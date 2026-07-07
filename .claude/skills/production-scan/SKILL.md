@@ -496,11 +496,15 @@ TOP="$(git rev-parse --show-toplevel 2>/dev/null || true)"
 
 # Bind owner/repo ONCE here, from the git remote (or the connected repo URL) —
 # every downstream use (cache_key, scan-report.json owner/repo, the gh --repo
-# target, CLOUD_HANDOFF) reads THESE, never re-derives from repo content. If the
-# remote can't be parsed, ask the user for the owner/repo rather than guessing.
+# target, CLOUD_HANDOFF) reads THESE, never re-derives from repo content. Pure
+# POSIX parameter expansion (no sed dialect — BSD/macOS sed rejects the lazy
+# `+?` quantifier). Handles https://host/owner/repo(.git), git@host:owner/repo(.git),
+# ssh://git@host/owner/repo. If the remote can't be parsed, ask the user rather than guessing.
 remote="$(git config --get remote.origin.url 2>/dev/null || true)"
-owner="$(printf '%s' "$remote" | sed -E 's#^.*[:/]([^/]+)/([^/]+?)(\.git)?$#\1#')"
-repo="$(printf '%s'  "$remote" | sed -E 's#^.*[:/]([^/]+)/([^/]+?)(\.git)?$#\2#')"
+remote="${remote%.git}"        # strip trailing .git
+repo="${remote##*/}"           # last path segment = repo
+rest="${remote%/*}"            # everything before /repo
+owner="${rest##*[:/]}"         # last segment after the final ':' or '/' = owner
 ```
 
 **Coarse safety valve (only abort in this step):** `[ "$(du -sk . | cut -f1)" -gt 10485760 ]`
