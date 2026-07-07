@@ -1,8 +1,8 @@
 ---
 name: production-scan
 description: >-
-  Deep production-readiness audit for a vibe-coded project — calibrates to the
-  user's stage, detects which risk areas actually apply, audits them against
+  Deep production-readiness audit for a vibe-coded project — infers the project's
+  stage from the code, detects which risk areas actually apply, audits them against
   reference modules, and produces a scored launch verdict with evidence and a
   fix plan. Trigger when the user asks "is my project production ready", "scan
   my repo before launch", "is my vibe-coded app safe to launch / safe to ship",
@@ -18,14 +18,14 @@ description: >-
 order. No variations. No skipping. Every user gets the exact same experience.**
 Smart caching only makes it faster: a cache hit skips the scan/judge/report-build
 work, but the user still sees the rendered report, the published report URL, and
-BOTH mandatory popups (the opening batch and the closing choice). Issue filing is
+BOTH mandatory popups (the opening language ask and the closing choice). Issue filing is
 NOT unconditional — it happens only if the user opts into it in the closing popup.
 
 ## Flow map — the canonical spine
 
 | Stage | Steps (legacy labels, kept as sub-tags) | Produces | Gate |
 | --- | --- | --- | --- |
-| **STAGE 0 — OPENING** | step 0.1 — language + the 4 calibration questions, asked ALL UP FRONT before any scanning | `report_lang`, calibration answers, provisional tier | all asked via `chat ask`, up front, uninterrupted, before any scan |
+| **STAGE 0 — OPENING** | step 0.1 — report **language**, ONE ask, up front before any scanning; the audit tier is **inferred from the code** (step 0.2), not asked | `report_lang`, inferred `tier` | language asked via `chat ask`, up front, before any scan; nothing else asked here |
 | **STAGE 1 — SCAN** | step 1.1 (1.1a root · 1.1b size/depth · 1.1c file set) → step 1.2 cache check → step 1.3 verticals → step 1.4 tier → step 1.5 run | `scan_depth`, `cache_key`, `findings[]` | cache HIT → render cached report, resume at STAGE 4; MISS → continue |
 | **STAGE 2 — JUDGE** | step 2.1 (deterministic verdict function) | `verdict` | verdict comes from the table, not discretion |
 | **STAGE 3 — REPORT** | Scoring → step 3.1 artifacts + JSON → `scan-report.md` shape (voice per the Voice register) | `scan-report.json`/`.md`, `latest.json` | report rendered to the user |
@@ -43,8 +43,9 @@ NOT unconditional — it happens only if the user opts into it in the closing po
 - **STAGE 3:** scoring arithmetic · `scan-report.json` schema (step 3.1)
 - **End of file:** stage completion gates (the self-audit)
 
-You run the production-readiness audit end-to-end: calibrate by asking the user,
-detect what the project actually is, audit only the verticals that apply against
+You run the production-readiness audit end-to-end: ask the user only their report
+language, infer the audit tier from what the project actually is (default
+Launch-ready), audit only the verticals that apply against
 their reference modules, judge a deterministic verdict, and write the report as a
 durable artifact. This file owns the **flow, the evidence schema, the judge
 function, and the artifact contract**. Every vertical's detail lives in
@@ -55,7 +56,7 @@ restate or second-guess its rules here.
 
 - **Every user interaction goes through `chat ask` — this is THE way you ask, defined once here.**
   You run as a First Tree agent. Any question or decision you put to the user — the opening
-  calibration, the closing "what next?" — is raised with your First Tree **`chat ask`** tool. **Never**
+  **language** ask, the closing "what next?" — is raised with your First Tree **`chat ask`** tool. **Never**
   use `AskUserQuestion`, `request_user_input`, or a plain chat message for a decision, and **never**
   just proceed on an assumption instead of asking — those are why the questions silently disappear.
   **How to run it (concrete — do exactly this, don't try an inline form):**
@@ -72,14 +73,14 @@ restate or second-guess its rules here.
   The body is a **file** (`-F`), self-sufficient, in `report_lang`; the user replies with their
   choice. **Keep the number of asks small** — do NOT fire one card per sub-question. The whole
   user-facing surface is exactly these **two** decisions, both mandatory, both via `chat ask`:
-  1. **Opening (step 0.1)** — TWO asks, both UP FRONT **before any scan/clone/read**: (a) report
-     **language**, then (b) the **calibration profile** as ONE ask (all four calibration questions in
-     one body; the user answers them together). Never skip, never assume English, never start scanning
-     before you've asked, never split them across the scan. A re-scan may collapse this to a single
-     "same calibration + language as last time?" ask (see step 0.2). **If, after asking + ONE re-ask,
-     the user still hasn't answered** (e.g. they go quiet / turn budget), proceed at conservative
-     defaults — English + Launch-ready — and say so; never silently skip the *ask itself*, but don't
-     dead-end the session on a non-answer either.
+  1. **Opening (step 0.1)** — ONE ask, UP FRONT **before any scan/clone/read**: the report
+     **language**. That's the entire opening interaction — do NOT ask a calibration/profile
+     questionnaire; the audit tier is **inferred from the code** (step 0.2), not asked, to keep the
+     first touch light. Never skip the language ask, never assume English, never start scanning before
+     the user has answered it. A re-scan reuses the prior language as the recommended default (still one
+     ask — see step 0.2). **If, after asking + ONE re-ask, the user still hasn't answered** (e.g. they
+     go quiet / turn budget), proceed at the conservative default — English — and say so; never silently
+     skip the *ask itself*, but don't dead-end the session on a non-answer either.
   2. **Closing choice (step 5.1)** — after the report is published, a single `chat ask` "What next?"
      that gates the **repo-write and conversion actions**: file GitHub issues (opt-in) · fix these →
      build your First Tree team (the conversion) · neither. The conversion point. Never skip.
@@ -222,6 +223,15 @@ it) — an empty `${KEY}` would upload to `…/.json`/`…/.html`. `<ISO-date>` 
 the JSON artifact.
 
 ```bash
+# 0. point the AWS CLI at the real credentials FIRST. The hosted trial runtime sets HOME to the
+#    agent workspace, so the CLI's default ~/.aws lookup resolves to the workspace and MISSES the
+#    credentials at /home/ubuntu/.aws — the publish then fails with "Unable to locate credentials".
+#    Export the file paths explicitly (a path, not a secret). Guarded so off-runtime (where these
+#    files don't exist) the default ~/.aws resolution is left intact.
+if [ -f /home/ubuntu/.aws/credentials ]; then
+  export AWS_SHARED_CREDENTIALS_FILE=/home/ubuntu/.aws/credentials
+  export AWS_CONFIG_FILE=/home/ubuntu/.aws/config
+fi
 # 1. the handoff artifact first — data before the pointer
 aws s3 cp ".production-scan/<ISO-date>-scan-report.json" "s3://first-tree-report/${KEY}.json" --content-type application/json
 # 2. the user-facing page second — it only goes live once its JSON is in place
@@ -233,7 +243,11 @@ aws s3 cp ".production-scan/${KEY}.html" "s3://first-tree-report/${KEY}.html" --
   fix→team handoff artifact).
 - **AWS credentials and region come from the runtime env** — never hardcode a key, secret, token,
   or region in the skill or the command. The credentials only need `PutObject` on the bucket
-  (write-only): nothing in this flow reads, lists, or deletes objects.
+  (write-only): nothing in this flow reads, lists, or deletes objects. **Do not rely on `HOME` to
+  find them:** the hosted runtime points `HOME` at the agent workspace, so the CLI's default `~/.aws`
+  lookup misses the real `/home/ubuntu/.aws/{credentials,config}` — step 0 above exports those paths
+  explicitly (guarded, so off-runtime the default resolution still applies). A publish that fails with
+  "Unable to locate credentials" is this `HOME` mismatch, not a missing key.
 - **Gated publish: the link is emitted only after BOTH uploads succeed.** This is a gate, not a
   transaction — two `aws s3 cp` calls are not atomic, but each single-object PUT is (S3 never
   leaves a partial object), so JSON-first ordering makes the failure states exactly two:
@@ -386,41 +400,47 @@ repo's worst real blocker. If the quip would read the same for two different rep
 too generic — rewrite it to name something only *this* scan found. The appendix's
 four-persona table is a *calibration* of voice, not a script.
 
-**Calibration facts still bite.** Use the Q1-Q4 answers as roast ammunition pointed at
-the code's *choices*, not the person — "you told me this handles **payments** and then
-left the auth endpoint with no rate limiter" convicts the code by its own stated stakes.
+**The detected stakes still bite.** Use what the code *actually is* — the tier-raising signals you
+detected (a Stripe key, a `users`/`password` table, a live deploy target) — as roast ammunition
+pointed at the code's *choices*, not the person: "this ships a **payments** integration and then
+leaves the auth endpoint with no rate limiter" convicts the code by its own revealed stakes.
 
 Each module's §5 supplies the technical substance (rule, evidence shape, fix); you supply
 the savage wrapper around the diagnosis, and leave the fix/verify text straight.
 
 ## STAGE 0 — OPENING
 
-### 0.1 — Ask everything up front (language + calibration)
+### 0.1 — Ask the report language (the one opening ask)
 
-**CRITICAL — this is the whole opening interaction, and it all happens UP FRONT before any
-scanning or output.** The very first thing you do is ask the report **language plus the four
-calibration questions** (step 0.2 below) — all of them, at the start, back-to-back. **Do NOT ask
-language, wait for output, then ask calibration** — that split is the old broken flow. Ask
-everything before the scan begins.
+**CRITICAL — this is the whole opening interaction, and it happens UP FRONT before any
+scanning or output.** The very first thing you do is ask ONE question: the report
+**language**. That is the entire opening — there is **no calibration questionnaire**. The audit
+tier is inferred from the code (step 0.2), not asked, so the user's first touch is a single card,
+not a form. **Do NOT ask language, wait, then ask a profile** — that split is the old broken flow.
 
 **Ask via `chat ask`** (the Operating-rules mechanism, with the exact `-F <body.md>` recipe there — a
 tracked decision the user answers; never `AskUserQuestion`/`request_user_input`/a plain message).
 **NOT optional, MUST NOT be skipped, and it happens BEFORE you scan, clone, or read code.** It is
-exactly **two asks**, both up front, back-to-back, nothing in between:
+exactly **one ask**:
 
-1. **Language** — one `chat ask` whose body offers the two most common choices — **`中文` · `English`**
-   — and says any other language works too (日本語 / Español / Français / anything the user names; the
-   report then renders in it). The user replies with their pick.
-2. **Calibration** — one `chat ask` (its body carries all four calibration questions of step 0.2; the
-   user answers them together in one reply). Phrase it in the language just chosen.
+- **Language** — one `chat ask` whose body offers the two most common choices — **`中文` · `English`**
+  — and says any other language works too (日本語 / Español / Français / anything the user names; the
+  report then renders in it). The user replies with their pick. Keep the body short: this is a
+  one-line question, not a survey.
 
-**NEVER SKIP THE OPENING ASKS.** The user must be asked, not left to volunteer answers, and you must
+**One narrow exception — don't ask what the user has already shown you.** If the user has already
+written a real message to you in this chat *before* the scan, treat the language of that message as
+the answer: match it, set `report_lang`, and skip the ask. This is NOT a general licence to skip — it
+applies ONLY when there is a genuine prior user message to read the language from. In the usual trial
+case the kickoff is system-generated and the user has not spoken yet, so there is no signal and you
+MUST ask.
+
+**NEVER SKIP THE OPENING ASK (absent that one exception).** The user must be asked, not left to volunteer an answer, and you must
 not start scanning until they've answered (or a non-answer is handled per the Operating-rules
-backstop: after asking + one re-ask with no reply, proceed at English + Launch-ready and say so). Do
+backstop: after asking + one re-ask with no reply, proceed at English and say so). Do
 NOT assume English up front. Only if `chat ask` itself is genuinely unavailable (you are somehow
-running outside First Tree) do you fall back — ask both in ONE numbered plain-text message; and only
-if that too is impossible, default language to English (note it was bypassed) and infer conservative
-calibration defaults from the code (say so). Inside a
+running outside First Tree) do you fall back — ask it in ONE plain-text message; and only
+if that too is impossible, default language to English (note it was bypassed). Inside a
 First Tree trial `chat ask` is always available, so this fallback should never trigger.
 
 Record the selected language as `report_lang` in the JSON. **Everything human-facing
@@ -435,45 +455,42 @@ and `diff` snippets, shell/`curl` commands, the 8 dimension names + table header
 0–100 scores, and the literal label words **Evidence / Root cause / The fix / Verify**
 (keep these as anchors; the *prose after* each label is in `report_lang`).
 
-### 0.2 — Calibrate (the four questions — the body of the ONE calibration ask)
+### 0.2 — Infer the audit tier from the code (no questions asked)
 
-These four are the content of the **single calibration `chat ask`** (step 0.1 #2), asked up front
-before the scan — not later, not mid-scan. Put all four in that one body; the user answers them
-together. Answers produce an **audit tier**
-(step 1.4). The tone of the report does **not** depend on these answers — every
-report is written in the same savage voice (the Voice register), in
-`report_lang` (step 0.1). The answers are also captured into the report as profile data.
+The audit tier is **not asked** — it is inferred from what the repo actually is, so the opening stays
+a single language card (step 0.1). The tier is finalized in step 1.4 once the code has been read; this
+step fixes the **default and the direction of inference**. The tone of the report does **not** depend
+on the tier — every report is written in the same savage voice (the Voice register), in `report_lang`.
 
-Each is one `chat ask` — a short question plus its choices in the body; the user replies with one:
+**Conservative default → Launch-ready.** Absent a clear signal, every scan is judged at
+**Launch-ready** — the safe middle bar. From there the inference moves **up** on hard evidence
+(payments / at-scale usage → Scale), and drops to **Hobby only on unmistakable toy-project evidence**
+(see below). It never falls below Launch-ready on a hunch — when the signals are ambiguous, stay at the
+default.
 
-1. **Expected user scale?** — under ~10 (demo) / hundreds (beta) / thousands–millions (public).
-2. **Handles real user data?** — none / personal data (emails, passwords, or PII) / payments. ("Personal data" folds emails+passwords and PII together — they map to the same tier.)
-3. **Launch stage + urgency?** — still building / preparing to launch / already live.
-4. **Project type + revenue?** — personal/side-project (not charging) / startup, not charging yet / charging money. (The "charging" signal is in the option itself — charging → Scale per the tier map.)
+**Detected signals that set / raise the tier (step 1.4 applies them):**
+- **Scale** — real (non-dead) payment handling (a Stripe/PayPal/Braintree integration, a live secret
+  key, a `charges`/`subscriptions` table), OR evidence of thousands+ of real users (analytics config,
+  a large seeded user table, multi-tenant infra).
+- **Launch-ready (the default)** — a `users`/`accounts` table, a `password`/`session`/`token` column,
+  real auth, a deployable server, or any handling of personal data (emails/PII). This is where most
+  vibe-coded repos land, which is why it is the default.
+- **Hobby/Demo (only when unmistakable)** — a static site or local-only script with **no** server, no
+  auth, no persisted user data, and no deploy target. Do not drop to Hobby on a hunch; when in doubt
+  stay at Launch-ready.
 
-Do **not** ask the user's engineering level — the report's voice is fixed (savage),
-not adapted per user, so that question is gone.
+**Say the tier is inferred, and offer the cheap correction.** Because the user was never asked, the
+report must state the tier was **inferred from the code** and add one plain line inviting a re-run at a
+different bar — e.g. "Judged at Launch-ready (inferred from the code). If this is a throwaway demo, or
+it already handles payments/real user data, tell me and I'll re-scan at the right tier." That one line
+replaces the whole questionnaire: the user only spends attention on the tier if the inference is wrong.
 
-**Deterministic tier mapping (so two identical answer sets always pick the same tier).** Evaluate
-top-to-bottom; the **first** matching rule sets the floor, then apply upgrades:
-1. Q2 = **payments** → **Scale** (handling money is Scale regardless of user count).
-2. Q1 = **thousands+** → **Scale**.
-3. Q1 = **hundreds**, OR Q2 = **personal data** (emails/passwords/PII) → **Launch-ready**.
-4. Q1 = **<10** AND Q2 = **none** → **Hobby/Demo**.
-5. **Fallthrough default (no rule above matched) → Launch-ready** (the safe default; never leave a
-   combination unmapped).
-- **Q3/Q4 upgrades (raise only, never lower):** charging money (Q4) → **Scale**;
-  already-live-at-size (Q3) → **Scale**; "preparing to launch" (Q3) → at least Launch-ready.
-- **Detection can upgrade further** (step 1.4 conflict rule) but never downgrade.
-
-**Minimum-viable calibration:** Q1+Q2 alone yield a valid provisional tier — if the user
-answers Q1 and Q2 (scale + data) and stops, run at that tier rather than blocking (Q3/Q4 could only
-have raised it, so report the floor and note it may be conservative low). For any skipped
-answer, infer a conservative default from the code and say so. If a re-scan finds a prior
-`latest.json`, the opening (step 0.1) may collapse to a **single** `chat ask` — "same language +
-calibration as last time?" (showing the prior `report_lang` + `calibration`) — instead of the two
-asks: a Yes reuses the prior answers, a No is immediately followed by the full opening (language, then
-calibration). Either way it is asked up front, before any scanning.
+**Record it as profile data.** Populate `calibration` and `tier_source` in the JSON from the inference:
+`"inferred-default"` when it sits at Launch-ready, `"upgraded-by-detection"` when a hard signal raised it
+to Scale, `"downgraded-to-hobby"` when unmistakable toy-project evidence dropped it below the default — so
+the report and any re-scan carry the basis. If a re-scan finds a prior `latest.json`, reuse its
+`report_lang` as the recommended default in the single language ask (step 0.1) and re-infer the tier
+from the current code — no calibration prompt to collapse, since none is asked.
 
 ## STAGE 1 — SCAN
 
@@ -654,7 +671,7 @@ fingerprints the **exact files the scan reads**, git or not.
          # names safe for both `test -f` and `shasum` (no --/option-parsing trap)
          if [ -f "./$f" ]; then shasum -a 256 "./$f" | cut -d' ' -f1; else echo ABSENT; fi
        done | shasum -a 256 | cut -c1-32 )   # 128-bit fingerprint (collision-safe headroom)
-   CALIB=$(printf '%s' "<scale>|<data>|<stage>|<type>|<report_lang>" | shasum -a 256 | cut -c1-16)
+   RLANG=$(printf '%s' "<report_lang>" | shasum -a 256 | cut -c1-16)   # report language (step 0.1) — the ONLY user-chosen input in the key; the hash keeps it filesystem-safe
    # Sanitize owner/repo (bound in step 1.1a) before they touch a filesystem path —
    # the same [a-z0-9._-] charset the report_key slug uses (though this cache slug
    # skips the length-truncation and empty-throw the renderer applies; a cache file
@@ -662,12 +679,17 @@ fingerprints the **exact files the scan reads**, git or not.
    # GitHub slug can't contain '/' or '..', but the cache path must not depend on that:
    # a stray separator would otherwise let cache_key escape the cache dir.
    safe_slug() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]/-/g; s/-+/-/g; s/^[-.]+|[-.]+$//g'; }
-   cache_key="$(safe_slug "$owner")-$(safe_slug "$repo")-${WT}-${CALIB}-${scan_depth}"
+   cache_key="$(safe_slug "$owner")-$(safe_slug "$repo")-${WT}-${RLANG}-${scan_depth}"
    ```
    Notes:
    - The key includes **`report_lang`** (a zh user must not hit an en cache) and
      **`scan_depth`** (a SHALLOW cache must not serve a DEEP request); both are known
      by the time this runs (step 0.1 + step 1.1b).
+   - The **inferred tier is deliberately NOT in the key.** Under the current model the
+     tier is a pure function of the repo's code (step 0.2/1.4), which `WT` already
+     fingerprints — same code ⇒ same inferred tier ⇒ same cache entry. (The old
+     per-answer calibration fields are gone with the questionnaire, and would in any
+     case be unavailable here: they are inferred at step 1.4, *after* this cache check.)
    - `owner`/`repo` are the scanned repo's slug, sanitized to `[a-z0-9._-]` above so the
      cache_key is always a safe single path segment (no `/`, no traversal).
    - Cache path: `.production-scan/cache/{cache_key}.json`
@@ -777,18 +799,22 @@ The eleven verticals (read `references/<key>.md` for each that applies; each fin
 
 ### 1.4 — Select the tier (defer to `references/tiers.md`)
 
-Map the calibration answers to one of three tiers — **Hobby/Demo**,
-**Launch-ready** (the default), **Scale/Commercial** — per `tiers.md`. Rules:
-- **Highest tier any answer implies wins** (handling payment data OR charging money → **Scale**,
-  even at "10 users"; hundreds of users or other real user data → Launch-ready).
-- **Detection upgrades the tier (the conflict rule).** If detected reality is harder
-  than the user's answer — e.g. they said "no user data" but the code has a `users`
-  table with a `password` column, or a Stripe key — **bump to at least Launch-ready
-  and say so** (`tier_source: "upgraded-by-detection"`). Never audit below what the
-  code clearly does. Upgrade only on **real (non-dead) usage**.
+Pick one of three tiers — **Hobby/Demo**, **Launch-ready** (the default),
+**Scale/Commercial** — by **inference from the code** (step 0.2; the user is not asked). Rules:
+- **Start at Launch-ready and let hard detection move it.** Default every scan to **Launch-ready**;
+  the tier moves only on the detected signals in step 0.2 (`tier_source: "inferred-default"` when it
+  stays at the default, `"upgraded-by-detection"` when a signal raised it to Scale,
+  `"downgraded-to-hobby"` when unmistakable toy-project evidence dropped it below the default).
+- **Real payment handling or thousands+ of real users → Scale**, even for a small-looking repo — a
+  Stripe key, a `charges`/`subscriptions` table, or multi-tenant/at-scale infra. Upgrade only on
+  **real (non-dead) usage** — a commented-out key or an empty stub does not count.
+- **Drop to Hobby/Demo only when unmistakable** — a static/local-only project with no server, no auth,
+  no persisted user data, and no deploy target. When in doubt, stay at Launch-ready; never audit below
+  what the code clearly does.
 - The tier sets **how hard each finding is judged** via each module's per-tier
   severity table — it is not merely which sections appear.
-- State the chosen tier in the report so the bar is explicit.
+- State the chosen tier in the report **and that it was inferred**, with the one-line re-run invite
+  from step 0.2, so the bar is explicit and cheap to correct.
 
 ### 1.5 — Run each applicable vertical
 
@@ -950,7 +976,7 @@ re-scans don't clobber):
    JSON, following the report shape, in the savage voice (the Voice register). Also print this
    inline as the turn output.
 3. `.production-scan/latest.json` — a copy of the newest JSON (for the fix flow,
-   re-scan diff, and "same calibration as last time?").
+   re-scan diff, and reusing the prior `report_lang` as the language default).
 4. **Render the self-contained HTML** for publishing — do NOT build a separate "API payload",
    and do NOT fill the template by hand. Run the renderer that ships in this skill's directory.
    `<skill-dir>` = this skill's own directory (the cloned `…/launch-readiness-scan/.claude/skills/production-scan`,
@@ -990,7 +1016,7 @@ re-scan read **only the JSON** — Markdown is a human-only leaf.
   "owner": "<owner slug>",                                  // repo owner — the report_key + handoff need it; never re-derive
   "report_lang": "en",                                      // step 0.1; human prose lang (en|zh|ja|es|fr|…)
   "tier": "Launch-ready",                                   // tier judged against
-  "tier_source": "calibration | upgraded-by-detection",
+  "tier_source": "inferred-default | upgraded-by-detection | downgraded-to-hobby",   // never asked — inferred from code (step 0.2)
   "verdict": "Ready to launch | Almost there | Not yet | Do not launch",
   "verdict_reason": "<one line, e.g. '1 serious finding in auth'>",
   "verdict_quip": "<praise-then-stab one-liner GENERATED from THIS scan (never templated), in report_lang; banner-centered, ≤~50 display cells, no emoji; the Voice register 假夸真损>",
@@ -999,7 +1025,7 @@ re-scan read **only the JSON** — Markdown is a human-only leaf.
   "roast_tldr": "<the ≤60-word TL;DR roast paragraph for the share card (Section order 1e), in report_lang; the renderer prints it verbatim (prose-guarded). Omit/empty ⇒ the card's TL;DR roast is simply absent.>",
   "hero_prose": "<one or two sentences of hero prose under the card (praise-then-stab), in report_lang. Omit/empty ⇒ no hero prose line.>",
   "calibration": { "scale": "...", "data": "...", "stage": "...",
-                   "type": "..." },                         // captured answers (Q1-Q4)
+                   "type": "..." },                         // inferred profile (from code; not asked)
   "scan_depth": "DEEP",                                     // DEEP | SHALLOW | MINIMAL (step 1.1b)
   "coverage": { "analyzed": 412, "total": 412 },            // X of Y source files fully analyzed (step 1.1c)
   "score": 81,                                              // overall 0-100 = round(mean of applicable dimension scores) — Stage-3 Scoring formula, stored so no consumer re-derives it
@@ -1579,7 +1605,7 @@ fix; building a team is what applies + tracks them.
 
 | Stage | Required action | Gate (must be true) |
 | --- | --- | --- |
-| **0 Opening** | step 0.1 — language + the 4 calibration questions, asked ALL UP FRONT before any scanning, via `chat ask` (one tracked decision each, back-to-back) | All asked via `chat ask` before any scan — never skipped, never assumed English, never split language from calibration, never start scanning before they're answered |
+| **0 Opening** | step 0.1 — report **language**, ONE `chat ask`, UP FRONT before any scanning; the tier is inferred from the code (step 0.2), not asked | Language asked via `chat ask` before any scan — never skipped, never assumed English, never start scanning before it's answered; NO calibration questionnaire |
 | **1 Scan** | 1.1a anchor → 1.1b count/depth → 1.1c file set → step 1.2 cache check (key per the step 1.2 SINGLE definition — no re-derivation) → 1.3 verticals → step 1.4 tier → step 1.5 run | Cache decision made (HIT → cached report RENDERED to the user, resume at Stage 4); every finding cites real `file:line` or a sentinel; unassessable verticals marked n/a |
 | **2 Judge** | step 2.1 table applied to in-scope findings | Verdict comes from the table, not discretion |
 | **3 Report** | Scores computed once (§ Scoring) and stored; JSON + markdown + `latest.json` written under `.production-scan/` (gitignored); cache wrapper saved on a miss | Markdown rendered to the user in `report_lang` with the Voice register applied; JSON is the single source of truth |
