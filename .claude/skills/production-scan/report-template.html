@@ -1,0 +1,316 @@
+<!doctype html>
+<!--
+  report-template.html — the self-contained hosted-report page for the
+  production-scan skill. scripts/render-report.mjs reads this file, fills the
+  double-brace substitution tokens and the <template id="tpl-*"> item blocks
+  from scan-report.json (escaping every injected string), and writes
+  <report_key>.html for the S3 upload (SKILL.md Step 9.5).
+
+  Transliterated from first-tree-website/src/components/ScanReport.astro
+  (single source of the card / radar / must-fix layout) + BaseLayout's design
+  tokens, with the render-time hardening from website PR #188 (prose caps +
+  control/bidi ban live in the render script; overflow-wrap here).
+
+  Self-contained by design: all CSS inline, system font stacks (no webfont
+  fetch), no SSR, no bundler imports. The only external resources are images —
+  the GitHub og:image for the scanned repo and the two decorative reaction
+  WebPs, both absolute URLs (a relative /scan/*.webp would 404 on
+  report.first-tree.ai) and both degrade gracefully via onerror.
+
+  No Save-as-PNG button (the website version needs a bundled html-to-image;
+  a static S3 page has no bundle). Share uses navigator.share/clipboard only.
+
+  Hosted reports are anonymous-published content on an unguessable key —
+  noindex keeps them out of search engines (only sharing the link reveals it).
+-->
+<html lang="{{LANG}}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>{{PAGE_TITLE}}</title>
+  <meta name="description" content="{{META_DESCRIPTION}}" />
+  <meta property="og:title" content="{{PAGE_TITLE}}" />
+  <meta property="og:description" content="{{META_DESCRIPTION}}" />
+  <meta property="og:image" content="{{OG_IMAGE}}" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <style>
+    :root {
+      --color-bg: #040404;
+      --color-surface: #0c0c0c;
+      --color-text: #f3ead9;
+      --color-text-dim: #b8b3a8;
+      --color-muted: #6b6b6b;
+      --color-border: rgba(255,255,255,0.10);
+      --font-primary: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', 'SF Mono', 'Monaco', 'Courier New', monospace;
+      --scan-rainbow: linear-gradient(90deg, #ff595e 0%, #ff924c 18%, #ffca3a 36%, #8ac926 55%, #4d96ff 76%, #9b5de5 100%);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--color-bg); color: var(--color-text);
+      font-family: var(--font-primary); -webkit-font-smoothing: antialiased; }
+
+    .report-section { padding: 64px 20px 84px; position: relative; z-index: 1; }
+    .report-inner { max-width: 680px; margin: 0 auto; }
+    @media (max-width: 560px) { .report-section { padding: 44px 12px 64px; } }
+
+    /* ── the shareable card ── */
+    .rc-card {
+      max-width: 440px; margin: 0 auto; text-align: center;
+      background: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02));
+      border: 1px solid var(--color-border);
+      border-radius: 20px; padding: 22px 24px 20px;
+      box-shadow: 0 24px 60px -28px rgba(0,0,0,0.7);
+    }
+    .rc-repo-pill { display: inline-block; font-family: var(--font-mono); font-weight: 600; color: #fff;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.10); border-radius: 999px; padding: 5px 14px; font-size: 13px; }
+    .rc-shot { margin: 16px auto 0; max-width: 280px; }
+    .rc-shot img { width: 100%; height: auto; display: block; border-radius: 14px; border: 1px solid rgba(255,255,255,0.10); }
+    .rc-score-wrap { margin-top: 12px; }
+    .rc-score { font-family: var(--font-primary); font-weight: 800; font-size: 60px; line-height: .95; letter-spacing: -.03em; }
+    .rc-score.s-hi { color: #7bd88f; } .rc-score.s-mid { color: #ffae5c; } .rc-score.s-low { color: #ff5f56; }
+    .rc-slash { font-family: var(--font-primary); font-size: 20px; color: rgba(255,255,255,0.34); font-weight: 600; }
+    /* Prose fields are user-supplied — force unbroken max-length strings to wrap
+       so they can't blow the shareable card out horizontally. */
+    .rc-verdict { font-family: var(--font-primary); font-size: 17px; font-weight: 700; color: #fff; margin-top: 3px; overflow-wrap: anywhere; }
+    .rc-roast { text-align: left; margin: 18px 0 0; padding: 16px 18px;
+      background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.10); border-radius: 16px; }
+    .rc-roast-h { font-family: var(--font-primary); font-size: 13px; font-weight: 700; color: #ff8a6b; margin: 0 0 7px; }
+    .rc-roast-one { font-size: 15px; font-weight: 600; color: #fff; margin: 0 0 6px; line-height: 1.35; overflow-wrap: anywhere; }
+    .rc-roast-tldr { font-size: 13px; color: rgba(255,255,255,0.72); margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+    .rc-roast-div { height: 1px; background: rgba(255,255,255,0.08); margin: 10px 0; }
+    .rc-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+    .rc-sev { font-family: var(--font-primary); font-size: 12.5px; font-weight: 500;
+      border-radius: 999px; padding: 4px 12px; border: 1px solid; }
+    .rc-sev b { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .sev-crit { color: #ff5f56; background: rgb(255 95 86 / .12); border-color: rgb(255 95 86 / .35); }
+    .sev-high { color: #ffae5c; background: rgb(255 174 92 / .12); border-color: rgb(255 174 92 / .35); }
+    .sev-med  { color: #ffd84d; background: rgb(255 216 77 / .12); border-color: rgb(255 216 77 / .35); }
+    .rc-radar { display: flex; justify-content: center; }
+    .rc-radar-out { margin: 6px 0 18px; }
+    .rc-foot { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08); font-family: var(--font-mono); font-size: 11px; color: rgba(255,255,255,0.38); }
+    .rc-foot b { color: rgba(255,255,255,0.6); }
+    .rc-prose { color: rgba(255,255,255,0.74); font-size: 16px; margin: 26px 2px 6px; line-height: 1.6; overflow-wrap: anywhere; }
+
+    /* ── section banners ── */
+    .rc-banner { font-family: var(--font-mono); font-size: 12px; letter-spacing: .15em; text-transform: uppercase;
+      color: var(--color-text-dim); margin: 40px 0 16px; display: flex; align-items: center; gap: 12px; }
+    .rc-banner::after { content: ""; flex: 1; height: 1px; background: var(--color-border); }
+    .rc-lead { color: var(--color-text-dim); font-style: italic; font-size: 15px; margin: -8px 0 16px; }
+
+    /* ── breakdown grid ── */
+    .rc-breakdown { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .rc-bcell { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 11px; padding: 13px 15px; }
+    .rc-bcell-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+    .rc-bname { font-size: 13.5px; color: rgba(255,255,255,0.82); }
+    .rc-bscore { font-family: var(--font-mono); font-size: 15px; font-variant-numeric: tabular-nums; }
+    .rc-bscore small { color: rgba(255,255,255,0.38); font-size: 11px; }
+    .rc-btrack { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.06); margin: 9px 0 7px; overflow: hidden; }
+    .rc-bfill { height: 100%; border-radius: 999px; }
+    .s-hi { color: #7bd88f; } .f-hi { background: #7bd88f; }
+    .s-mid { color: #ffae5c; } .f-mid { background: #ffae5c; }
+    .s-low { color: #ff5f56; } .f-low { background: #ff5f56; }
+    .s-na { color: #6b6b6b; } .f-na { background: #6b6b6b; }
+    .rc-bstatus { font-size: 12.5px; color: var(--color-text-dim); margin-top: 2px; }
+
+    /* ── must-fix table ── */
+    .rc-f-tag { flex: 0 0 auto; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase;
+      border: 1px solid currentColor; border-radius: 6px; padding: 2px 7px; margin-right: 9px; }
+    .ftag-critical { color: #ff5f56; }
+    .ftag-high     { color: #ffae5c; }
+    .ftag-medium   { color: #ffd84d; }
+    .rc-fix-title { font-family: var(--font-primary); font-size: 16px; font-weight: 700; color: #fff; line-height: 1.3; }
+    .rc-fix-roast { color: rgba(255,255,255,0.62); font-size: 14px; margin: 8px 0 0; line-height: 1.5; }
+    .rc-fixtable { width: 100%; border-collapse: collapse; border: 1px solid var(--color-border); border-radius: 10px; overflow: hidden; }
+    .rc-fixtable th, .rc-fixtable td { border-top: 1px solid var(--color-border); padding: 10px 12px; text-align: left; vertical-align: top; }
+    .rc-fixtable tr:first-child th, .rc-fixtable tr:first-child td { border-top: 0; }
+    .rc-fix-grouprow td { background: rgba(255,255,255,0.03); border-top: 2px solid rgba(255,174,92,0.3); padding: 14px 12px; }
+    .rc-fixtable tr.rc-fix-grouprow:first-child td { border-top: 0; }
+    .rc-fixtable th { width: 96px; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase;
+      color: rgba(255,255,255,0.45); font-weight: 500; white-space: nowrap; background: rgba(255,255,255,0.02); }
+    .rc-fixtable td { font-size: 14px; color: rgba(255,255,255,0.82); line-height: 1.5; }
+    /* Long fix commands / evidence must WRAP inside the cell, never force the
+       table (and the whole page) to scroll horizontally. */
+    .rc-fixtable { table-layout: fixed; }
+    .rc-fixtable pre { font-family: var(--font-mono); font-size: 12px; line-height: 1.5; margin: 0;
+      color: rgba(255,255,255,0.88); white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+    @media (max-width: 560px) {
+      .rc-fixtable, .rc-fixtable tbody, .rc-fixtable tr, .rc-fixtable th, .rc-fixtable td { display: block; width: 100%; }
+      .rc-fixtable th { width: 100%; border-top: 1px solid var(--color-border); padding-bottom: 2px; background: none; }
+      .rc-fixtable td { width: 100%; padding-top: 2px; }
+      .rc-fixtable pre { font-size: 11px; }
+    }
+
+    /* ── Card stage + flanking reaction GIFs ── */
+    .rc-card-stage { position: relative; }
+    .rc-flank {
+      position: absolute; top: 50%; transform: translateY(-50%);
+      height: auto; pointer-events: none; z-index: 0;
+      filter: drop-shadow(0 10px 24px rgba(0,0,0,0.5));
+    }
+    .rc-flank-l { right: calc(50% + 216px); }
+    .rc-flank-r { left:  calc(50% + 216px); transform: translateY(-50%) scaleX(-1); }
+    .rc-flank.is-pass { width: 150px; }
+    .rc-flank.is-fail { width: 230px; }
+
+    /* ── Narrow-screen fallback: no gutter room → hide flanks, show one centred GIF ── */
+    .rc-reaction { display: none; text-align: center; margin: 26px 0 8px; }
+    .rc-gif { display: block; margin: 0 auto; height: auto; }
+    .rc-gif-fail { width: 220px; max-width: 72%; }
+    .rc-gif-pass { width: 150px; max-width: 52%; }
+    .rc-reaction-cap { margin: 12px 0 0; font-size: 15px; font-weight: 600; color: var(--color-text); }
+    @media (max-width: 900px) {
+      .rc-flank { display: none; }
+      .rc-reaction { display: block; }
+    }
+
+    /* ── CTA (no link — the next step lives back in the conversation window) ── */
+    .rc-cta { display: flex; align-items: center; justify-content: center; text-align: center; gap: 16px;
+      margin-top: 42px; padding: 22px 24px; background: var(--color-surface);
+      border: 1px solid var(--color-border); border-radius: 16px; }
+    .rc-cta-text { font-size: 15px; color: var(--color-text-dim); line-height: 1.5; }
+
+    /* Share button */
+    .rc-share-row { display: flex; justify-content: center; gap: 10px; margin: 16px 0 4px; flex-wrap: wrap; }
+    .rc-share { display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+      font-family: var(--font-primary); font-size: 14px; font-weight: 600; color: var(--color-text);
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 999px; padding: 9px 18px; transition: background .15s, border-color .15s; }
+    .rc-share:hover { background: rgba(255,255,255,0.09); border-color: rgba(255,255,255,0.28); }
+    .rc-share svg { opacity: .85; }
+
+    @media (max-width: 560px) {
+      .rc-breakdown { grid-template-columns: 1fr; }
+      .rc-cta { flex-direction: column; align-items: stretch; text-align: center; }
+    }
+  </style>
+</head>
+<body>
+<section class="report-section">
+  <div class="report-inner">
+
+    <!-- ═══ THE SHAREABLE CARD + flanking reaction GIFs ═══ -->
+    <div class="rc-card-stage">
+      <img class="rc-flank rc-flank-l {{FLANK_STATE}}" src="{{REACTION_SRC}}" alt="" aria-hidden="true" decoding="async" onerror="this.style.display='none'" />
+      <div class="rc-card" id="rc-card">
+        <div class="rc-repo-pill">{{REPO}}</div>
+        <div class="rc-score-wrap"><span class="rc-score s-{{SCORE_TINT}}">{{SCORE}}</span><span class="rc-slash">/100</span></div>
+        <div class="rc-verdict">{{VERDICT_LINE}}</div>
+        <div class="rc-shot"><img src="{{OG_IMAGE}}" alt="{{REPO}} preview" onerror="this.parentNode.style.display='none'" /></div>
+        {{ROAST_BLOCK}}
+        <div class="rc-foot">{{FOOT_BY}} <b>🌳 First Tree</b> · first-tree.ai · {{SCAN_DATE}}</div>
+      </div>
+      <img class="rc-flank rc-flank-r {{FLANK_STATE}}" src="{{REACTION_SRC}}" alt="" aria-hidden="true" decoding="async" onerror="this.style.display='none'" />
+    </div>
+
+    <!-- Share button (navigator.share / clipboard only — no bundled deps) -->
+    <div class="rc-share-row">
+      <button class="rc-share" type="button" data-share data-title="{{SHARE_TITLE}}" data-text="{{SHARE_TEXT}}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg>
+        <span class="rc-share-label">{{SHARE_LABEL}}</span>
+      </button>
+    </div>
+
+    <!-- Narrow-screen reaction fallback -->
+    <div class="rc-reaction">
+      <img src="{{REACTION_SRC}}" alt="{{REACTION_ALT}}" class="rc-gif {{REACTION_GIF_CLASS}}" width="{{REACTION_W}}" height="{{REACTION_H}}" decoding="async" onerror="this.style.display='none'" />
+      <p class="rc-reaction-cap">{{REACTION_CAP}}</p>
+    </div>
+
+    {{HERO_PROSE_BLOCK}}
+
+    <!-- ═══ SCORE BREAKDOWN ═══ -->
+    <div class="rc-banner">{{BANNER_SCORE}}</div>
+    <p class="rc-lead">{{DIM_LEAD}}</p>
+    {{RADAR_BLOCK}}
+    <div class="rc-breakdown">
+      {{BREAKDOWN_CELLS}}
+    </div>
+
+    {{MUSTFIX_BLOCK}}
+
+    <!-- ═══ CTA — no link (this page is reached FROM the conversation that produced it) ═══ -->
+    <div class="rc-cta">
+      <span class="rc-cta-text">👉 {{CTA_TEXT}}</span>
+    </div>
+
+  </div>
+</section>
+
+<!-- Item templates consumed by scripts/render-report.mjs (never rendered:
+     <template> content is inert). Every {{token}} inside is substituted with
+     an HTML-escaped value by the script. -->
+<template id="tpl-roast-block">
+<div class="rc-roast">
+  {{ROAST_LINES}}{{ROAST_DIVIDER}}{{SEV_CHIPS_WRAP}}
+</div>
+</template>
+<template id="tpl-sev-chip"><span class="rc-sev {{CLS}}">{{LABEL}}: <b>{{N}}</b></span></template>
+<template id="tpl-hero-prose"><p class="rc-prose">{{HERO_PROSE}}</p></template>
+<template id="tpl-breakdown-cell">
+<div class="rc-bcell">
+  <div class="rc-bcell-top">
+    <span class="rc-bname">{{NAME}}</span>
+    <span class="rc-bscore s-{{TINT}}">{{SUB}}<small>/100</small></span>
+  </div>
+  <div class="rc-btrack"><div class="rc-bfill f-{{TINT}}" style="width:{{PCT}}%"></div></div>
+  <div class="rc-bstatus">{{STATUS}}</div>
+</div>
+</template>
+<template id="tpl-mustfix-item">
+<tr class="rc-fix-grouprow">
+  <td colspan="2"><span class="rc-f-tag ftag-{{TAG_LC}}">{{TAG}}</span><span class="rc-fix-title">{{TITLE}}</span>
+    <div class="rc-fix-roast">{{ROAST}}</div></td>
+</tr>
+<tr><th>Evidence</th><td><pre>{{EVIDENCE}}</pre></td></tr>
+<tr><th>Root cause</th><td>{{CAUSE}}</td></tr>
+<tr><th>The fix</th><td><pre>{{FIX}}</pre></td></tr>
+<tr><th>Verify</th><td><pre>{{VERIFY}}</pre></td></tr>
+</template>
+<template id="tpl-mustfix-block">
+<div class="rc-banner">{{BANNER_FIX}}</div>
+<p class="rc-lead">{{FIX_LEAD}}</p>
+<table class="rc-fixtable">
+  <tbody>
+    {{MUSTFIX_ROWS}}
+  </tbody>
+</table>
+</template>
+<template id="tpl-radar">
+<div class="rc-radar rc-radar-out">
+  <svg width="260" height="244" viewBox="0 0 320 300" role="img" aria-label="readiness radar — one axis per applicable dimension">
+    <polygon points="{{RING50}}" fill="none" stroke="rgba(255,255,255,0.06)" />
+    <polygon points="{{RING100}}" fill="none" stroke="rgba(255,255,255,0.10)" />
+    <g stroke="rgba(255,255,255,0.07)">
+      {{AXIS_LINES}}
+    </g>
+    <polygon points="{{RADAR_POINTS}}" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.85)" stroke-width="2" stroke-linejoin="round" />
+    <g font-family="var(--font-mono)" font-size="10" fill="rgba(255,255,255,0.5)" text-anchor="middle">
+      {{AXIS_LABELS}}
+    </g>
+  </svg>
+</div>
+</template>
+
+<script>
+  // Share the report: native share sheet where available, else copy the URL.
+  document.querySelectorAll('[data-share]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const url = location.href;
+      const title = btn.getAttribute('data-title') || document.title;
+      const text = btn.getAttribute('data-text') || '';
+      const label = btn.querySelector('.rc-share-label');
+      const original = label ? label.textContent : '';
+      try {
+        if (navigator.share) {
+          await navigator.share({ title, text, url });
+        } else {
+          await navigator.clipboard.writeText(url);
+          if (label) { label.textContent = 'Link copied!'; setTimeout(() => { label.textContent = original; }, 1800); }
+        }
+      } catch (_) { /* user dismissed the share sheet — ignore */ }
+    });
+  });
+</script>
+</body>
+</html>

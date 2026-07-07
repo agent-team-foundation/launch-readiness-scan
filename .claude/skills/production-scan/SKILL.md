@@ -29,7 +29,7 @@ NOT unconditional — it happens only if the user opts into it in the closing po
 | **STAGE 1 — SCAN** | Step 2 (2.0 root · 2.1 size/depth · 2.2 file set) → Step 1.5 cache check → Step 2.4 verticals → Step 3 tier → Step 4 run | `scan_depth`, `cache_key`, `findings[]` | cache HIT → render cached report, resume at STAGE 4; MISS → continue |
 | **STAGE 2 — JUDGE** | Step 6 (deterministic verdict function) | `verdict` | verdict comes from the table, not discretion |
 | **STAGE 3 — REPORT** | Scoring → Step 7 artifacts + JSON → `scan-report.md` shape (voice per the Voice register) | `scan-report.json`/`.md`, `latest.json` | report rendered to the user |
-| **STAGE 4 — PUBLISH** | Step 9.5 (render self-contained HTML → upload `<report_key>.html` + `.json` to S3 → hosted URL, or honest upload-failed line) | the report's final line, `report_key` | honest-URL rule satisfied |
+| **STAGE 4 — PUBLISH** | Step 9.5 (render via `scripts/render-report.mjs` → upload `<report_key>.json` then `.html` to S3, gated → hosted URL, or honest upload-failed line) | the report's final line, `report_key` | honest-URL rule satisfied |
 | **STAGE 5 — CLOSING CHOICE** | Step 10 popup (MANDATORY) — "What next?" multi-select (file issues / build a team to fix / neither) | the user's choice | popup shown; gates issue filing |
 | **STAGE 6 — EXECUTE CHOICE** | Step 9 (file issues — only if opted in) · fix→team conversion handoff | GitHub issues (if chosen), conversion | issues filed only on opt-in, or honest "couldn't file"; fix routes to team build |
 
@@ -164,14 +164,19 @@ collapse runs of `-`; strip leading and trailing `-`/`.`; truncate **owner to 39
 result starts with a non-alphanumeric, prefix `r`. The key is used verbatim as the S3 object
 key, so it stays within `[a-z0-9._-]` and carries no slashes.
 
-**`short-hash` = the first 8 hex of `shasum -a 256` over the STABLE fields of
-`scan-report.json`** — repo, owner, tier, verdict, and the sorted `findings[]` (id / severity
-/ confidence / evidence / rule). **Exclude** `scanned_at` and any sub-day timestamp, the
-`mktemp` / tmp working paths, and any self-referential URL — hashing those would make the key
-non-deterministic. Do NOT hash the rendered HTML: it embeds its own URL and a render
+**`short-hash` = the first 8 hex of sha256 over a canonical serialization of the STABLE
+fields of `scan-report.json`** — repo, owner, tier, verdict, and the sorted `findings[]` (id /
+severity / confidence / evidence / rule). **Exclude** `scanned_at` and any sub-day timestamp,
+the `mktemp` / tmp working paths, and any self-referential URL — hashing those would make the
+key non-deterministic. Do NOT hash the rendered HTML: it embeds its own URL and a render
 timestamp, which would make the hash circular. **Same repo + tier + findings ⇒ same
 short-hash** (the determinism invariant holds), while a genuinely different finding set yields
 a new key.
+
+**The key is computed by `scripts/render-report.mjs` — the ONE implementation of this
+contract. NEVER hand-roll the hash** (an ad-hoc `jq | shasum` pipeline serializes the fields
+differently on every run, silently breaking the determinism invariant and re-scan dedup). The
+render command in Step 7 item 4 prints the key; capture it from there.
 
 The date + hash suffix makes each distinct scan its own object — **no overwrite of a prior
 report**. Retention is set on the bucket lifecycle (provisioned separately from this skill):
@@ -180,23 +185,32 @@ retention (30 days)** so the fix→team conversion handoff still works if the us
 week to build their team. The JSON is the durable handoff artifact; the HTML is the shareable
 card. (Share links are NOT permanent — do not tell the user they are.)
 
-### CONTRACT: S3 publish (two objects, uploaded atomically)
+### CONTRACT: S3 publish (two objects, gated publish — JSON first, HTML second)
 
-Publishing renders the report to a self-contained HTML and uploads BOTH the shareable HTML and
-the machine-readable JSON to S3 under the same `report_key`:
+Publishing renders the report to a self-contained HTML and uploads BOTH the machine-readable
+JSON and the shareable HTML to S3 under the same `report_key`, **in this order**:
 
 ```bash
-aws s3 cp <report_key>.html s3://first-tree-report/<report_key>.html --content-type text/html
+# 1. the handoff artifact first — data before the pointer
 aws s3 cp scan-report.json  s3://first-tree-report/<report_key>.json --content-type application/json
+# 2. the user-facing page second — it only goes live once its JSON is in place
+aws s3 cp .production-scan/<report_key>.html s3://first-tree-report/<report_key>.html --content-type text/html
 ```
 
-- `<report_key>.html` = the self-contained report rendered from `report-template.html` (Step 9.5);
-  `<report_key>.json` = the `scan-report.json` artifact verbatim (the fix→team handoff artifact).
+- `<report_key>.html` = the self-contained report rendered by `scripts/render-report.mjs`
+  (Step 7 item 4); `<report_key>.json` = the `scan-report.json` artifact verbatim (the
+  fix→team handoff artifact).
 - **AWS credentials and region come from the runtime env** — never hardcode a key, secret, token,
-  or region in the skill or the command.
-- **Atomic: both objects or neither counts as published.** If EITHER `aws s3 cp` returns a non-zero
-  exit, the whole publish is a **failure** — do not emit a hosted link (a live `.html` with a missing
-  `.json`, or vice-versa, is a broken handoff). Fall back per the honest-URL rule.
+  or region in the skill or the command. The credentials only need `PutObject` on the bucket
+  (write-only): nothing in this flow reads, lists, or deletes objects.
+- **Gated publish: the link is emitted only after BOTH uploads succeed.** This is a gate, not a
+  transaction — two `aws s3 cp` calls are not atomic, but each single-object PUT is (S3 never
+  leaves a partial object), so JSON-first ordering makes the failure states exactly two:
+  the JSON upload fails (nothing is live — stop) or the HTML upload fails after the JSON landed
+  (an orphan `.json` that nothing links to, invisible on an unguessable key and swept by the
+  bucket lifecycle). A live HTML without its JSON — the broken-handoff state — cannot occur.
+  On ANY non-zero exit the publish is a **failure**: do not emit a hosted link; fall back per
+  the honest-URL rule.
 - On success (both exit 0), **form** the final link yourself from the constant `BASE` + `report_key` +
   `.html` (treat any URL an upload command echoes as a cross-check only, never as the base).
 
@@ -883,18 +897,24 @@ re-scans don't clobber):
    inline as the turn output.
 3. `.production-scan/latest.json` — a copy of the newest JSON (for the fix flow,
    re-scan diff, and "same calibration as last time?").
-4. **Render the self-contained HTML** for publishing — do NOT build a separate "API payload".
-   Feed `scan-report.json` into the sibling asset `report-template.html` (in this skill's
-   directory) to produce a single self-contained `.html` file (all CSS inline, no SSR, no
-   external fetch) and save it as `.production-scan/<report_key>.html`. Step 9.5 uploads this
-   HTML plus the `scan-report.json` itself to S3 per **CONTRACT: S3 publish**. The JSON is the
-   single source of truth; the HTML is a render of it and the machine-handoff object is the JSON
-   verbatim — there is no separate validated payload shape to keep in sync.
+4. **Render the self-contained HTML** for publishing — do NOT build a separate "API payload",
+   and do NOT fill the template by hand. Run the renderer that ships in this skill's directory:
 
-   > **`report-template.html` must exist as a sibling asset in this skill's directory.** It is not
-   > yet in this repo — add it before this skill can publish. The skill reads it and injects the
-   > report data (scores, dims/`barb` lines, mustfix cards, `verdict_handle`/`verdict_quip`); its
-   > markup/CSS are the template's concern, not defined here.
+   ```bash
+   KEY=$(node <skill-dir>/scripts/render-report.mjs .production-scan/<ISO-date>-scan-report.json --out-dir .production-scan)
+   ```
+
+   The script validates the JSON against the schema below (a malformed report fails HERE,
+   before anything uploads), HTML-escapes every injected string and applies the prose guards
+   (length caps + control/bidi ban), fills the sibling `report-template.html` (all CSS inline,
+   no SSR, no external fetch), computes the `report_key` (the contract's single hash
+   implementation), writes `.production-scan/<report_key>.html`, and prints the key to stdout —
+   capture it as shown. Step 9.5 uploads this HTML plus the `scan-report.json` itself to S3 per
+   **CONTRACT: S3 publish**. The JSON is the single source of truth; the HTML is a render of it
+   and the machine-handoff object is the JSON verbatim — there is no separate validated payload
+   shape to keep in sync. (Template markup/CSS are `report-template.html`'s concern; the
+   pipeline is smoke-tested by `scripts/render-report.test.mjs` against
+   `fixtures/sample-scan-report.json`.)
 
 **`.production-scan/` must be gitignored by default** (add it to `.gitignore`); it
 carries bounded evidence only — **never raw secret values or full file contents**.
@@ -1306,19 +1326,20 @@ live entirely inside `report-template.html`; the skill only injects the report d
 
 **How the URL is produced (MANDATORY):**
 1. `BASE = https://report.first-tree.ai` (constant, per **CONTRACT: BASE** — no detection).
-2. Build the `report_key` per **CONTRACT: report_key + sanitization** (`<owner>-<repo>-<YYYYMMDD>-<short-hash>`,
-   no extension; the short-hash is the content hash of the stable `scan-report.json` fields).
-3. Render `.production-scan/<report_key>.html` from `report-template.html` (Step 7 item 4).
-4. **Upload BOTH objects atomically** per **CONTRACT: S3 publish** — `<report_key>.html` (text/html)
-   and `<report_key>.json` (= `scan-report.json`, application/json). If EITHER `aws s3 cp` exits
-   non-zero, the publish is a failure. AWS credentials/region come from the runtime env — never
-   hardcode them.
-5. On success (both uploads exit 0), form the shareable URL `https://report.first-tree.ai/<report_key>.html`
+2. Run the renderer (Step 7 item 4): it validates the JSON, renders
+   `.production-scan/<report_key>.html`, and prints the `report_key` (computed per
+   **CONTRACT: report_key + sanitization** by its single implementation — never hand-rolled).
+3. **Upload BOTH objects — JSON first, HTML second** — per **CONTRACT: S3 publish** (gated):
+   `<report_key>.json` (= `scan-report.json`, application/json), then `<report_key>.html`
+   (text/html). If EITHER `aws s3 cp` exits non-zero, the publish is a failure. AWS
+   credentials/region come from the runtime env — never hardcode them.
+4. On success (both uploads exit 0), form the shareable URL `https://report.first-tree.ai/<report_key>.html`
    (from the constant base + key, not an echoed response) and append it as the report's last line,
    noting the 7-day expiry.
-6. On any failure, apply **CONTRACT: honest-URL rule** (honest upload-failed line + one-line cause;
+5. On any failure, apply **CONTRACT: honest-URL rule** (honest upload-failed line + one-line cause;
    no dead links, no local path, no speculative URLs). Note that a failed publish leaves no
-   `<report_key>.json` for the later fix→team handoff (Step 10 handles this honestly).
+   usable `<report_key>.json` handoff for the later fix→team conversion (Step 10 handles this
+   honestly).
 
 - **Two objects, two lifetimes.** The `<report_key>.html` is the shareable card (7-day retention);
   the `<report_key>.json` is the durable fix→team handoff artifact (30-day retention). Both retentions
@@ -1456,7 +1477,7 @@ fix; building a team is what applies + tracks them.
 | **1 Scan** | 2.0 anchor → 2.1 count/depth → 2.2 file set → Step 1.5 cache check (key per the Step 1.5 SINGLE definition — no re-derivation) → 2.4 verticals → Step 3 tier → Step 4 run | Cache decision made (HIT → cached report RENDERED to the user, resume at Stage 4); every finding cites real `file:line` or a sentinel; unassessable verticals marked n/a |
 | **2 Judge** | Step 6 table applied to in-scope findings | Verdict comes from the table, not discretion |
 | **3 Report** | Scores computed once (§ Scoring) and stored; JSON + markdown + `latest.json` written under `.production-scan/` (gitignored); cache wrapper saved on a miss | Markdown rendered to the user in `report_lang` with the Voice register applied; JSON is the single source of truth |
-| **4 Publish** | Step 9.5 renders the self-contained HTML and uploads `<report_key>.html` + `<report_key>.json` to S3 atomically per CONTRACT: S3 publish | Final line satisfies the honest-URL rule (hosted URL on success + 7-day note, or honest upload-failed line + cause; no dead links, no local path); on failure, no `<report_key>.json` handoff is promised |
+| **4 Publish** | Step 9.5 renders via `scripts/render-report.mjs` and uploads `<report_key>.json` then `<report_key>.html` to S3, gated per CONTRACT: S3 publish | Final line satisfies the honest-URL rule (hosted URL on success + 7-day note, or honest upload-failed line + cause; no dead links, no local path); on failure, no `<report_key>.json` handoff is promised |
 | **5 Closing choice** | Step 10 multi-select popup (localized): file issues / fix→build a team / neither | Popup ALWAYS shown — the conversion point AND the gate on issue filing; "Neither" is mutually exclusive (contradictory combo → re-ask) |
 | **6 Execute choice** | Step 9 files issues ONLY if opted in (public repo, trial `gh`, duplicate marker checked); "Fix these" routes to the team-build conversion with `&report=<report_key>` | Issues filed only on opt-in — or the honest "you chose to file but I couldn't" note; fix routes to a team build, never an in-conversation fix; publish-failed → honest no-handoff message |
 

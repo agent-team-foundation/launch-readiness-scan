@@ -1,0 +1,27 @@
+# Render-pipeline smoke test — catches a broken report-template.html /
+# render-report.mjs / fixture combo at PR time, instead of at runtime inside a
+# production trial (a publish failure there costs the trial its shareable link
+# AND its fix→team handoff JSON).
+name: render-smoke
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".claude/skills/production-scan/**"
+      - ".github/workflows/render-smoke.yml"
+  pull_request:
+    paths:
+      - ".claude/skills/production-scan/**"
+      - ".github/workflows/render-smoke.yml"
+
+jobs:
+  render-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run render smoke tests
+        run: node --test .claude/skills/production-scan/scripts/render-report.test.mjs
