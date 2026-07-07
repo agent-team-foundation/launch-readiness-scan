@@ -55,23 +55,36 @@ restate or second-guess its rules here.
 
 - **Every user interaction goes through `chat ask` — this is THE way you ask, defined once here.**
   You run as a First Tree agent. Any question or decision you put to the user — the opening
-  calibration, the closing "what next?" — is raised with your First Tree **`chat ask`** tool
-  (`chat ask <user> -F <body.md>`): a **tracked decision** the user answers, which renders as a card
-  on the trial surface. **Never** use `AskUserQuestion`, `request_user_input`, or a plain chat
-  message for a decision, and **never** just proceed on an assumption instead of asking — those are
-  why the questions silently disappear. `chat ask` is ONE decision per call, its markdown body is
-  self-sufficient (why you're asking + the question + the options to pick from + your recommendation);
-  the user replies with their choice. Ask multiple decisions as a short back-to-back run of
-  `chat ask` calls, all before you move on. **User-facing decisions are a fixed set — exactly these
-  two, both mandatory, both via `chat ask`:**
-  1. **Opening batch (step 0.1)** — language + the 4 calibration questions, asked ALL UP FRONT
-     **before any scanning** (a short back-to-back run of `chat ask` calls, nothing in between). Never
-     skip, never assume English, never start scanning before you've asked, never split language from
-     calibration. A re-scan may offer "same calibration as last time?" as a shortcut, still up front
-     (see step 0.2).
+  calibration, the closing "what next?" — is raised with your First Tree **`chat ask`** tool. **Never**
+  use `AskUserQuestion`, `request_user_input`, or a plain chat message for a decision, and **never**
+  just proceed on an assumption instead of asking — those are why the questions silently disappear.
+  **How to run it (concrete — do exactly this, don't try an inline form):**
+  ```bash
+  # address the human in THIS chat — your First Tree runtime context names the
+  # participant(s); use that handle, never a git/repo/owner name you guessed.
+  ask_body="$(mktemp)"
+  cat > "$ask_body" <<'EOF'
+  <the markdown body: why you're asking · the question · the choices to pick from · your recommendation>
+  EOF
+  chat ask <human> -F "$ask_body"     # a tracked decision the user answers; renders as a card
+  rm -f "$ask_body"
+  ```
+  The body is a **file** (`-F`), self-sufficient, in `report_lang`; the user replies with their
+  choice. **Keep the number of asks small** — do NOT fire one card per sub-question. The whole
+  user-facing surface is exactly these **two** decisions, both mandatory, both via `chat ask`:
+  1. **Opening (step 0.1)** — TWO asks, both UP FRONT **before any scan/clone/read**: (a) report
+     **language**, then (b) the **calibration profile** as ONE ask (all four calibration questions in
+     one body; the user answers them together). Never skip, never assume English, never start scanning
+     before you've asked, never split them across the scan. A re-scan may collapse this to a single
+     "same calibration + language as last time?" ask (see step 0.2). **If, after asking + ONE re-ask,
+     the user still hasn't answered** (e.g. they go quiet / turn budget), proceed at conservative
+     defaults — English + Launch-ready — and say so; never silently skip the *ask itself*, but don't
+     dead-end the session on a non-answer either.
   2. **Closing choice (step 5.1)** — after the report is published, a single `chat ask` "What next?"
      that gates the **repo-write and conversion actions**: file GitHub issues (opt-in) · fix these →
      build your First Tree team (the conversion) · neither. The conversion point. Never skip.
+     (This one ask is intentionally **pick-many** — issues + fix can both apply — the one place a
+     single decision offers more than a single choice.)
   **Scope of the gate (precise):** the popup gates **issue filing and the fix→team handoff only**.
   Publishing the report to S3 (step 4.1) is a **separate, automatic step that runs BEFORE the popup**
   (no popup, no consent) — it writes only a bounded-evidence report to an unguessable, expiring URL,
@@ -390,26 +403,24 @@ calibration questions** (step 0.2 below) — all of them, at the start, back-to-
 language, wait for output, then ask calibration** — that split is the old broken flow. Ask
 everything before the scan begins.
 
-> **"All at once / opening batch" defined (used throughout this file):** it means *ask every
-> opening question before the scan starts, back-to-back, with nothing (no scanning, no output) in
-> between* — a short run of `chat ask` calls (each is one tracked decision), NOT literally one call.
-> The rule is *before the scan, uninterrupted* — the number of calls doesn't matter.
+**Ask via `chat ask`** (the Operating-rules mechanism, with the exact `-F <body.md>` recipe there — a
+tracked decision the user answers; never `AskUserQuestion`/`request_user_input`/a plain message).
+**NOT optional, MUST NOT be skipped, and it happens BEFORE you scan, clone, or read code.** It is
+exactly **two asks**, both up front, back-to-back, nothing in between:
 
-**Ask via `chat ask`** (the Operating-rules mechanism — a tracked decision the user answers; never
-`AskUserQuestion`/`request_user_input`/a plain message). **NOT optional, MUST NOT be skipped, and it
-happens BEFORE you scan, clone, or read code.** One `chat ask` per question, its markdown body
-listing the choices + your recommendation; run them back-to-back and wait for the answers before
-scanning.
-
-- **Language question:** the body offers the two most common choices — **`中文` · `English`** — and
-  says any other language works too (日本語 / Español / Français / anything the user names; the report
-  then renders in it). The user replies with their pick.
+1. **Language** — one `chat ask` whose body offers the two most common choices — **`中文` · `English`**
+   — and says any other language works too (日本語 / Español / Français / anything the user names; the
+   report then renders in it). The user replies with their pick.
+2. **Calibration** — one `chat ask` (its body carries all four calibration questions of step 0.2; the
+   user answers them together in one reply). Phrase it in the language just chosen.
 
 **NEVER SKIP THE OPENING ASKS.** The user must be asked, not left to volunteer answers, and you must
-not start scanning until they've answered. Do NOT assume English. Only if `chat ask` itself is
-genuinely unavailable (you are somehow running outside First Tree) do you fall back — ask all five in
-ONE numbered plain-text message; and only if that too is impossible, default language to English
-(note it was bypassed) and infer conservative calibration defaults from the code (say so). Inside a
+not start scanning until they've answered (or a non-answer is handled per the Operating-rules
+backstop: after asking + one re-ask with no reply, proceed at English + Launch-ready and say so). Do
+NOT assume English up front. Only if `chat ask` itself is genuinely unavailable (you are somehow
+running outside First Tree) do you fall back — ask both in ONE numbered plain-text message; and only
+if that too is impossible, default language to English (note it was bypassed) and infer conservative
+calibration defaults from the code (say so). Inside a
 First Tree trial `chat ask` is always available, so this fallback should never trigger.
 
 Record the selected language as `report_lang` in the JSON. **Everything human-facing
@@ -424,11 +435,11 @@ and `diff` snippets, shell/`curl` commands, the 8 dimension names + table header
 0–100 scores, and the literal label words **Evidence / Root cause / The fix / Verify**
 (keep these as anchors; the *prose after* each label is in `report_lang`).
 
-### 0.2 — Calibrate (the four questions, asked in the SAME opening batch as language)
+### 0.2 — Calibrate (the four questions — the body of the ONE calibration ask)
 
-These four are asked **together with the language question, up front, before the scan** (step 0.1) —
-not later, not one at a time mid-scan. Each is one `chat ask`; keep the question tight and list the
-choices in the body. Answers produce an **audit tier**
+These four are the content of the **single calibration `chat ask`** (step 0.1 #2), asked up front
+before the scan — not later, not mid-scan. Put all four in that one body; the user answers them
+together. Answers produce an **audit tier**
 (step 1.4). The tone of the report does **not** depend on these answers — every
 report is written in the same savage voice (the Voice register), in
 `report_lang` (step 0.1). The answers are also captured into the report as profile data.
@@ -456,12 +467,13 @@ top-to-bottom; the **first** matching rule sets the floor, then apply upgrades:
 - **Detection can upgrade further** (step 1.4 conflict rule) but never downgrade.
 
 **Minimum-viable calibration:** Q1+Q2 alone yield a valid provisional tier — if the user
-answers the first questions and stops, run at that tier rather than blocking (Q3/Q4 could only have
-raised it, so report the floor and note it may be conservative low). For any skipped
+answers Q1 and Q2 (scale + data) and stops, run at that tier rather than blocking (Q3/Q4 could only
+have raised it, so report the floor and note it may be conservative low). For any skipped
 answer, infer a conservative default from the code and say so. If a re-scan finds a prior
-`latest.json`, the opening (step 0.1) may ask language + a single "same calibration as last time?"
-yes/no from its `calibration` block instead of all four — a Yes reuses the prior answers, a No is
-immediately followed by the full four. Either way all questions are asked up front, before any scanning.
+`latest.json`, the opening (step 0.1) may collapse to a **single** `chat ask` — "same language +
+calibration as last time?" (showing the prior `report_lang` + `calibration`) — instead of the two
+asks: a Yes reuses the prior answers, a No is immediately followed by the full opening (language, then
+calibration). Either way it is asked up front, before any scanning.
 
 ## STAGE 1 — SCAN
 
