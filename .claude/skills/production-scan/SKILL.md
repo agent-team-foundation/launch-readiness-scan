@@ -25,12 +25,12 @@ NOT unconditional — it happens only if the user opts into it in the closing po
 
 | Stage | Steps (legacy labels, kept as sub-tags) | Produces | Gate |
 | --- | --- | --- | --- |
-| **STAGE 0 — OPENING** | step 0.1 — language + the 4 calibration questions, asked ALL UP FRONT before any scanning | `report_lang`, calibration answers, provisional tier | all asked via the host's structured-question tool (AskUserQuestion / request_user_input), up front, uninterrupted |
+| **STAGE 0 — OPENING** | step 0.1 — language + the 4 calibration questions, asked ALL UP FRONT before any scanning | `report_lang`, calibration answers, provisional tier | all asked via `chat ask`, up front, uninterrupted, before any scan |
 | **STAGE 1 — SCAN** | step 1.1 (1.1a root · 1.1b size/depth · 1.1c file set) → step 1.2 cache check → step 1.3 verticals → step 1.4 tier → step 1.5 run | `scan_depth`, `cache_key`, `findings[]` | cache HIT → render cached report, resume at STAGE 4; MISS → continue |
 | **STAGE 2 — JUDGE** | step 2.1 (deterministic verdict function) | `verdict` | verdict comes from the table, not discretion |
 | **STAGE 3 — REPORT** | Scoring → step 3.1 artifacts + JSON → `scan-report.md` shape (voice per the Voice register) | `scan-report.json`/`.md`, `latest.json` | report rendered to the user |
 | **STAGE 4 — PUBLISH** | step 4.1 (render via `scripts/render-report.mjs` → upload `<report_key>.json` then `.html` to S3, gated → hosted URL, or honest upload-failed line) | the report's final line, `report_key` | honest-URL rule satisfied |
-| **STAGE 5 — CLOSING CHOICE** | step 5.1 popup (MANDATORY) — "What next?" multi-select (file issues / build a team to fix / neither) | the user's choice | popup shown; gates issue filing |
+| **STAGE 5 — CLOSING CHOICE** | step 5.1 `chat ask` (MANDATORY) — "What next?" (file issues / build a team to fix / neither; may pick more than one) | the user's choice | asked; gates issue filing |
 | **STAGE 6 — EXECUTE CHOICE** | step 6.1 (file issues — only if opted in) · fix→team conversion handoff | GitHub issues (if chosen), conversion | issues filed only on opt-in, or honest "couldn't file"; fix routes to team build |
 
 **Contract index — the single canonical copy of each hard contract lives at:**
@@ -53,15 +53,23 @@ restate or second-guess its rules here.
 
 ## Operating rules (non-negotiable)
 
-- **User-facing popups — a fixed set, always shown (this is the whole interactive surface).** Ask
-  via the host's structured-question tool (AskUserQuestion on Claude, `request_user_input` on Codex),
-  ≤3 questions/call and ≤3 options/question; if the host has neither, ask in one numbered plain-text
-  message. The two mandatory prompts:
+- **Every user interaction goes through `chat ask` — this is THE way you ask, defined once here.**
+  You run as a First Tree agent. Any question or decision you put to the user — the opening
+  calibration, the closing "what next?" — is raised with your First Tree **`chat ask`** tool
+  (`chat ask <user> -F <body.md>`): a **tracked decision** the user answers, which renders as a card
+  on the trial surface. **Never** use `AskUserQuestion`, `request_user_input`, or a plain chat
+  message for a decision, and **never** just proceed on an assumption instead of asking — those are
+  why the questions silently disappear. `chat ask` is ONE decision per call, its markdown body is
+  self-sufficient (why you're asking + the question + the options to pick from + your recommendation);
+  the user replies with their choice. Ask multiple decisions as a short back-to-back run of
+  `chat ask` calls, all before you move on. **User-facing decisions are a fixed set — exactly these
+  two, both mandatory, both via `chat ask`:**
   1. **Opening batch (step 0.1)** — language + the 4 calibration questions, asked ALL UP FRONT
-     before any scanning (fewest structured-question calls, back-to-back, nothing in between). Never
-     skip, never assume English, never split language from calibration. A re-scan may offer
-     "same calibration as last time?" as a shortcut, still up front (see step 0.2).
-  2. **Closing choice (step 5.1)** — after the report is published. The "What next?" multi-select
+     **before any scanning** (a short back-to-back run of `chat ask` calls, nothing in between). Never
+     skip, never assume English, never start scanning before you've asked, never split language from
+     calibration. A re-scan may offer "same calibration as last time?" as a shortcut, still up front
+     (see step 0.2).
+  2. **Closing choice (step 5.1)** — after the report is published, a single `chat ask` "What next?"
      that gates the **repo-write and conversion actions**: file GitHub issues (opt-in) · fix these →
      build your First Tree team (the conversion) · neither. The conversion point. Never skip.
   **Scope of the gate (precise):** the popup gates **issue filing and the fix→team handoff only**.
@@ -384,26 +392,25 @@ everything before the scan begins.
 
 > **"All at once / opening batch" defined (used throughout this file):** it means *ask every
 > opening question before the scan starts, back-to-back, with nothing (no scanning, no output) in
-> between* — NOT literally one tool call. Structured-question tools cap how many questions and
-> options fit in one call, and the cap differs by host (**assume the safe floor: ≤3 questions per
-> call and ≤3 options per question**), so five questions is a short run of back-to-back calls. The
-> rule is *before the scan, uninterrupted* — the number of calls doesn't matter.
+> between* — a short run of `chat ask` calls (each is one tracked decision), NOT literally one call.
+> The rule is *before the scan, uninterrupted* — the number of calls doesn't matter.
 
-**Ask via the host's structured-question tool** (AskUserQuestion on Claude; `request_user_input` on
-Codex). **NOT optional, MUST NOT be skipped.** Respect the host's caps — split into as many
-back-to-back calls as needed, staying within **≤3 questions/call and ≤3 options/question** so it
-works on both Claude and Codex. **If the host has no structured-question tool at all, ask all five
-in ONE numbered plain-text message** and wait for the answers before scanning.
+**Ask via `chat ask`** (the Operating-rules mechanism — a tracked decision the user answers; never
+`AskUserQuestion`/`request_user_input`/a plain message). **NOT optional, MUST NOT be skipped, and it
+happens BEFORE you scan, clone, or read code.** One `chat ask` per question, its markdown body
+listing the choices + your recommendation; run them back-to-back and wait for the answers before
+scanning.
 
-- **Language question** (`header: "Language"`): offer the two most common choices as buttons —
-  **`中文` · `English`** — and rely on the tool's built-in "Other"/free-text escape for any other
-  language (日本語 / Español / Français / anything the user types; the report then renders in it). Do
-  NOT add an explicit "Other" button when the host already provides one (Codex does) — that would
-  duplicate it; only add "Other" yourself if the host has no built-in escape.
+- **Language question:** the body offers the two most common choices — **`中文` · `English`** — and
+  says any other language works too (日本語 / Español / Français / anything the user names; the report
+  then renders in it). The user replies with their pick.
 
-**NEVER SKIP THE POPUPS.** The user must see the question prompts, not be left to volunteer answers.
-Do NOT assume English. If the tool truly fails or the user skips, default language to English (note
-it was bypassed) and infer conservative calibration defaults from the code (say so).
+**NEVER SKIP THE OPENING ASKS.** The user must be asked, not left to volunteer answers, and you must
+not start scanning until they've answered. Do NOT assume English. Only if `chat ask` itself is
+genuinely unavailable (you are somehow running outside First Tree) do you fall back — ask all five in
+ONE numbered plain-text message; and only if that too is impossible, default language to English
+(note it was bypassed) and infer conservative calibration defaults from the code (say so). Inside a
+First Tree trial `chat ask` is always available, so this fallback should never trigger.
 
 Record the selected language as `report_lang` in the JSON. **Everything human-facing
 renders in that language** — the savage voice, headlines, roasts, root-cause sentences,
@@ -420,22 +427,18 @@ and `diff` snippets, shell/`curl` commands, the 8 dimension names + table header
 ### 0.2 — Calibrate (the four questions, asked in the SAME opening batch as language)
 
 These four are asked **together with the language question, up front, before the scan** (step 0.1) —
-not later, not one at a time mid-scan. Keep each short (context goes in chat prose, not the modal).
-Answers produce an **audit tier**
+not later, not one at a time mid-scan. Each is one `chat ask`; keep the question tight and list the
+choices in the body. Answers produce an **audit tier**
 (step 1.4). The tone of the report does **not** depend on these answers — every
 report is written in the same savage voice (the Voice register), in
 `report_lang` (step 0.1). The answers are also captured into the report as profile data.
 
-Every question needs a short `header` (**≤12 chars**, Codex cap) plus the full question text; the
-three options are the buttons.
+Each is one `chat ask` — a short question plus its choices in the body; the user replies with one:
 
-**Batch 1 (sets the provisional tier floor):**
-1. `header: "User scale"` — **Expected user scale?** — under ~10 (demo) / hundreds (beta) / thousands–millions (public).
-2. `header: "User data"` — **Handles real user data?** — none / personal data (emails, passwords, or PII) / payments. ("Personal data" folds emails+passwords and PII together — they map to the same tier.)
-3. `header: "Stage"` — **Launch stage + urgency?** — still building / preparing to launch / already live.
-
-**Batch 2 (Q4 can upgrade the tier):**
-4. `header: "Revenue"` — **Project type + revenue?** — personal/side-project (not charging) / startup, not charging yet / charging money. (The "charging" signal is in the option itself — charging → Scale per the tier map.)
+1. **Expected user scale?** — under ~10 (demo) / hundreds (beta) / thousands–millions (public).
+2. **Handles real user data?** — none / personal data (emails, passwords, or PII) / payments. ("Personal data" folds emails+passwords and PII together — they map to the same tier.)
+3. **Launch stage + urgency?** — still building / preparing to launch / already live.
+4. **Project type + revenue?** — personal/side-project (not charging) / startup, not charging yet / charging money. (The "charging" signal is in the option itself — charging → Scale per the tier map.)
 
 Do **not** ask the user's engineering level — the report's voice is fixed (savage),
 not adapted per user, so that question is gone.
@@ -453,7 +456,7 @@ top-to-bottom; the **first** matching rule sets the floor, then apply upgrades:
 - **Detection can upgrade further** (step 1.4 conflict rule) but never downgrade.
 
 **Minimum-viable calibration:** Q1+Q2 alone yield a valid provisional tier — if the user
-answers Batch 1 and stops, run at that tier rather than blocking (Q3/Q4 could only have
+answers the first questions and stops, run at that tier rather than blocking (Q3/Q4 could only have
 raised it, so report the floor and note it may be conservative low). For any skipped
 answer, infer a conservative default from the code and say so. If a re-scan finds a prior
 `latest.json`, the opening (step 0.1) may ask language + a single "same calibration as last time?"
@@ -1295,7 +1298,7 @@ is its one-line plain-English meaning.
    ```
 
    This is a **teaser, not the CTA** — the actual conversion is the mandatory closing
-   **popup** in step 5.1 (the host's structured-question tool), not a link the user has to
+   **`chat ask`** in step 5.1, not a link the user has to
    click through. The user has just seen every blocker in their own repo; the popup is where
    they choose to **build their own First Tree team** to fix them (this trial agent does not
    fix the repo — see step 5.1 and "Next step"). Do **not** put a `CLOUD_HANDOFF` link — or any
@@ -1408,29 +1411,19 @@ live entirely inside `report-template.html`; the skill only injects the report d
 **This popup is MANDATORY. Always show it after the report is published. Never skip.** It is the
 conversion point AND the gate on issue-filing: **no GitHub issue is filed unless the user picks it here.**
 
-**USE the host's structured-question tool** (AskUserQuestion on Claude; `request_user_input` on
-Codex) as a **multi-select** "What next?" with these three options (localize the labels into
-`report_lang`; keep every `header` ≤ 12 characters — a hard cap on Codex):
+**Ask it as ONE `chat ask`** (the Operating-rules mechanism — never `AskUserQuestion`/
+`request_user_input`/a plain message). The body, written in `report_lang`, poses "What next?" and
+lists these three choices; the user may pick more than one (issues + fix can both apply):
 
 1. **File GitHub issues** — opt-in, free: file one issue per blocker in the repo (step 6.1).
 2. **Fix these → build your First Tree team** — the conversion: spin up your own First Tree team whose
    agent applies + tracks every fix. This trial agent does not fix the repo.
 3. **Neither** — just the report.
 
-For English (`report_lang` = "English"):
-- `header: "What next?"`
-- `question: "What do you want to do with these findings?"`
-- `options: ["File GitHub issues", "Fix these → build a team", "Neither"]` (multi-select)
-
-For Chinese (`report_lang` = "中文"):
-- `header: "接下来？"`
-- `question: "这些问题接下来想怎么处理？"`
-- `options: ["提 GitHub issues", "修复 → 建你的 team", "都不用"]` (multi-select)
-
-For **any other `report_lang`** (the user picked "Other" in step 0.1): show the SAME three options
-translated idiomatically into that language — a short header (**≤12 characters**, like the EN/中文
-ones above). The popup is mandatory in every language; never skip it or fall back to raw English
-when `report_lang` isn't English/中文.
+Localize the whole ask into `report_lang` (e.g. EN "What do you want to do with these findings? —
+File GitHub issues / Fix these → build a team / Neither"; 中文 "这些问题接下来想怎么处理？——提 GitHub
+issues / 修复 → 建你的 team / 都不用"). Mandatory in every language; never skip it or fall back to raw
+English when `report_lang` isn't English/中文.
 
 **Which options to offer (decide BEFORE showing the popup, from state you already know):**
 - **Option 2 "Fix these" requires a published report.** The fix→team handoff carries
@@ -1445,19 +1438,17 @@ when `report_lang` isn't English/中文.
   popup is mandatory) — or state plainly that neither next-step is available and stop.
 
 **Interpreting the answer:**
-- **Multi-select.** "File issues" and "Fix these" can BOTH be chosen — execute each chosen (and
+- **Both can be chosen.** "File issues" and "Fix these" can BOTH apply — execute each chosen (and
   still-available) branch in Stage 6.
 - **"Neither" is mutually exclusive** with the other two.
-- **Empty / dismissed / unparseable → do NOTHING (treat as Neither).** If the host returns no
-  selection, the user dismisses the popup, or a plain-text reply contains no recognizable option,
-  **never default to filing issues or the handoff** — a repo write / conversion must be an explicit
-  pick. You MAY re-ask **once**; if the second answer is still empty/contradictory/unparseable,
-  fall back to Neither and move on. **Re-ask at most once total** — never loop.
-- **Plain-text fallback (host has no structured-question tool):** send ONE numbered message —
-  "What next? Reply with all that apply (e.g. `1 and 2`): 1) File GitHub issues  2) Fix these → build
-  your First Tree team  3) Neither". Parse by extracting the digit tokens `1` / `2` / `3` from the
-  reply; ignore surrounding words. `3` combined with `1`/`2` is contradictory → re-ask once → Neither.
-  No digit found → treat as empty (above).
+- **No answer / dismissed / unparseable reply → do NOTHING (treat as Neither).** If the user's
+  `chat ask` reply names no recognizable choice, or the ask goes unanswered, **never default to
+  filing issues or the handoff** — a repo write / conversion must be an explicit pick. You MAY re-ask
+  **once** (a second `chat ask`); if that is still empty/contradictory/unparseable, fall back to
+  Neither and move on. **Re-ask at most once total** — never loop.
+- **Parse the reply for the chosen option(s)** by intent (they may reply "file them" / "1" /
+  "build a team" / "都不用"). A reply combining "Neither" with "File"/"Fix" is contradictory →
+  re-ask once → Neither.
 
 **Then repeat the report's final line** — whichever the honest-URL rule produced
 (`📄 **Hosted report:** …` on a successful publish, or `⚠️ **Report upload failed:** … — re-run the
@@ -1572,12 +1563,12 @@ fix; building a team is what applies + tracks them.
 
 | Stage | Required action | Gate (must be true) |
 | --- | --- | --- |
-| **0 Opening** | step 0.1 — language (common langs + Other; ≤3 options/question) + the 4 calibration questions, asked ALL UP FRONT before any scanning, ≤3 questions/call (both models) | All asked via the host's structured-question tool, up front and uninterrupted — never skipped, never assumed English, never split language from calibration |
+| **0 Opening** | step 0.1 — language + the 4 calibration questions, asked ALL UP FRONT before any scanning, via `chat ask` (one tracked decision each, back-to-back) | All asked via `chat ask` before any scan — never skipped, never assumed English, never split language from calibration, never start scanning before they're answered |
 | **1 Scan** | 1.1a anchor → 1.1b count/depth → 1.1c file set → step 1.2 cache check (key per the step 1.2 SINGLE definition — no re-derivation) → 1.3 verticals → step 1.4 tier → step 1.5 run | Cache decision made (HIT → cached report RENDERED to the user, resume at Stage 4); every finding cites real `file:line` or a sentinel; unassessable verticals marked n/a |
 | **2 Judge** | step 2.1 table applied to in-scope findings | Verdict comes from the table, not discretion |
 | **3 Report** | Scores computed once (§ Scoring) and stored; JSON + markdown + `latest.json` written under `.production-scan/` (gitignored); cache wrapper saved on a miss | Markdown rendered to the user in `report_lang` with the Voice register applied; JSON is the single source of truth |
 | **4 Publish** | step 4.1 renders via `scripts/render-report.mjs` and uploads `<report_key>.json` then `<report_key>.html` to S3, gated per CONTRACT: S3 publish | Final line satisfies the honest-URL rule (hosted URL on success + 7-day note, or honest upload-failed line + cause; no dead links, no local path); on failure, no `<report_key>.json` handoff is promised |
-| **5 Closing choice** | step 5.1 multi-select popup (localized): file issues / fix→build a team / neither | Popup ALWAYS shown — the conversion point AND the gate on issue filing; "Neither" is mutually exclusive (contradictory combo → re-ask) |
+| **5 Closing choice** | step 5.1 `chat ask` (localized): file issues / fix→build a team / neither (may pick more than one) | `chat ask` ALWAYS raised — the conversion point AND the gate on issue filing; "Neither" is mutually exclusive (contradictory combo → re-ask once) |
 | **6 Execute choice** | step 6.1 files issues ONLY if opted in (public repo, trial `gh`, duplicate marker checked); "Fix these" routes to the team-build conversion with `&report=<report_key>` | Issues filed only on opt-in — or the honest "you chose to file but I couldn't" note; fix routes to a team build, never an in-conversation fix; publish-failed → honest no-handoff message |
 
 ## Next step — the product fix flow (user-initiated via the closing popup)
