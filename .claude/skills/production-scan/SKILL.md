@@ -143,10 +143,12 @@ restate or second-guess its rules here.
 
 The surfaces that send someone into First Tree Cloud — the filed GitHub issue footer
 (step 6.1), and the step 5.1 "fix these → build your First Tree team" conversion — use the
-**same handoff the `/production-scan` landing page uses**, so campaign attribution + repo
-passthrough are consistent no matter which entry point the user came through:
+**same base handoff the `/production-scan` landing page uses** (campaign attribution + repo
+passthrough stay consistent no matter which entry point the user came through), **plus
+`&action=fix`** so Cloud routes the click into the fix flow — normal onboarding, or the
+user's own agent — instead of starting another scan trial:
 
-`CLOUD_HANDOFF = https://cloud.first-tree.ai/quickstart?campaign=production-scan&repo=<url-encoded repo URL>`
+`CLOUD_HANDOFF = https://cloud.first-tree.ai/quickstart?campaign=production-scan&repo=<url-encoded repo URL>&action=fix`
 
 where the repo URL is the scanned repo (`https://github.com/<owner>/<repo>`,
 URL-encoded). **On the conversion surfaces that carry findings — the step 5.1 fix→team
