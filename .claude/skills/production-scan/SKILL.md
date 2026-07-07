@@ -907,7 +907,8 @@ re-scans don't clobber):
    The script validates the JSON against the schema below (a malformed report fails HERE,
    before anything uploads), HTML-escapes every injected string and applies the prose guards
    (length caps + control/bidi ban), fills the sibling `report-template.html` (all CSS inline,
-   no SSR, no external fetch), computes the `report_key` (the contract's single hash
+   system fonts, no SSR, no external CSS/JS/font fetch — the only external resources are the
+   card's images, absolute-URL with graceful fallbacks), computes the `report_key` (the contract's single hash
    implementation), writes `.production-scan/<report_key>.html`, and prints the key to stdout —
    capture it as shown. Step 9.5 uploads this HTML plus the `scan-report.json` itself to S3 per
    **CONTRACT: S3 publish**. The JSON is the single source of truth; the HTML is a render of it

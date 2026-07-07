@@ -64,7 +64,7 @@ test('injected HTML in prose and mustfix fields is escaped, bidi prose falls bac
   assert.match(html, /&lt;script&gt;alert\(&quot;pwn&quot;\)&lt;\/script&gt;/);
 
   const bidi = fixture();
-  bidi.verdict_handle = 'evil‮handle';
+  bidi.verdict_handle = 'evil\u202Ehandle';
   const rendered = renderReport(bidi, template, { date: DATE });
   assert.doesNotMatch(rendered.html, /evil/, 'bidi-carrying handle must fall back to neutral copy');
 });
@@ -75,6 +75,52 @@ test('sanitizeSlug matches the contract', () => {
   assert.equal(sanitizeSlug('a'.repeat(60), 50), 'a'.repeat(50));
 });
 
+test('truncation never leaves a trailing separator (review #1)', () => {
+  // 49 a's + "-bcd": strip is a no-op, slice(50) cuts mid-token to "…a-",
+  // which must be stripped again so the slug never ends in "-".
+  const slug = sanitizeSlug('a'.repeat(49) + '-bcd', 50);
+  assert.doesNotMatch(slug, /[-.]$/, 'slug must not end in - or .');
+  assert.equal(slug, 'a'.repeat(49));
+});
+
+test('an owner/repo that sanitizes to empty fails the gated publish (review #2)', () => {
+  const scan = fixture();
+  scan.owner = '!!!';
+  assert.throws(() => computeReportKey(scan, DATE), /empty slug/);
+  assert.throws(() => renderReport(scan, template, { date: DATE }), /empty slug/);
+});
+
+test('report_key is stable when same-id findings arrive in a different order (review #3)', () => {
+  const mk = (order) => {
+    const scan = fixture();
+    const twin = [
+      { id: 'dup-1', severity: 'minor', confidence: 'confirmed', evidence: 'a.ts:1 — x', rule: 'r1', fix: 'f1' },
+      { id: 'dup-1', severity: 'serious', confidence: 'confirmed', evidence: 'a.ts:2 — y', rule: 'r2', fix: 'f2' },
+    ];
+    scan.dimensions[0].findings = order === 'ab' ? twin : [twin[1], twin[0]];
+    return computeReportKey(scan, DATE);
+  };
+  assert.equal(mk('ab'), mk('ba'), 'input order of same-id findings must not change the key');
+});
+
+test('casing/whitespace noise in owner/repo does not perturb the key (review #5)', () => {
+  const base = computeReportKey(fixture(), DATE);
+  const noisy = fixture();
+  // Hash basis is the SANITIZED owner/repo, so a spelling that sanitizes to the
+  // same slug (added whitespace / different casing) yields the same key.
+  noisy.owner = ' SerenaKeyitan ';
+  assert.equal(computeReportKey(noisy, DATE), base);
+});
+
+test('bidi/control chars are stripped from non-prose fields too (review XSS #1)', () => {
+  const scan = fixture();
+  scan.mustfix[0].roast = 'evil\u202Eroast';       // RLO override in a non-prose field
+  scan.repo = 'td\u202Doc';                          // LRO in the repo pill/title
+  const { html } = renderReport(scan, template, { date: DATE });
+  assert.doesNotMatch(html, /[\u202A-\u202E\u2066-\u2069]/, 'no bidi overrides survive into the page');
+  assert.match(html, /evilroast/, 'the text itself remains, only the override is stripped');
+});
+
 test('validation fails loudly on a malformed report (gated publish stops early)', () => {
   const broken = fixture();
   delete broken.score;
@@ -83,4 +129,9 @@ test('validation fails loudly on a malformed report (gated publish stops early)'
   const emptyFix = fixture();
   emptyFix.mustfix[0].verify = '';
   assert.throws(() => renderReport(emptyFix, template, { date: DATE }), /mustfix entry missing "verify"/);
+
+  // tier feeds the report_key hash, so it is required (review #6).
+  const noTier = fixture();
+  delete noTier.tier;
+  assert.throws(() => renderReport(noTier, template, { date: DATE }), /missing string field "tier"/);
 });
