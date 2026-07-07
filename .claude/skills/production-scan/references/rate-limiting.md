@@ -1,11 +1,11 @@
 # Rate limiting & abuse prevention (`key: rate-limiting`)
 
 Reference module for the `rate-limiting` vertical. Five sections in the `_TEMPLATE.md` order. Per
-SKILL.md honesty rule (L71-75): findings whose limiter could live at the edge/platform are
+SKILL.md honesty rule: findings whose limiter could live at the edge/platform are
 `needs-check` (capped at `serious`); a client-trusted counter or a world-writable counter store is
 statically provable and may reach `fatal`.
 
-Evidence + confidence use the pinned shape from SKILL.md L724-729. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table).
+Evidence + confidence use the SKILL.md pinned evidence shape + confidence enum. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table).
 
 **This is the #1 vibe-coded miss.** AI assistants scaffold auth/OTP/AI-proxy/signup handlers and
 almost never wire a limiter — the tdoc case (a GitHub Device Flow proxy with **zero** throttle) is the
@@ -40,7 +40,7 @@ limit" fact).**
   config split, not the rate-limit verdict.
 
 Emit the closed `findings[]` schema from SKILL.md Step 7 (`id / severity / confidence / evidence /
-rule / fix`). This module's `provable` / `needs-check` tags map to `confidence` per SKILL.md L731-736
+rule / fix`). This module's `provable` / `needs-check` tags map to `confidence` per the SKILL.md confidence enum (`confirmed` / `needs-check`)
 (`provable` → `confirmed`, `needs-check` → `needs-check`); they are not emitted fields.
 
 ---

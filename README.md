@@ -1,10 +1,12 @@
 # launch-readiness-scan
 
-A pre-launch **production-readiness & security scanner** for vibe-coded projects, packaged as a
-Claude Code skill. Point it at a repo before you ship; it tells you how far the project is from
-safe-to-launch — with `file:line` evidence, not vibes — and what to fix first.
+A pre-launch **production-readiness & security scanner** for vibe-coded projects. It tells you how
+far a project is from safe-to-launch — with `file:line` evidence, not vibes — and what to fix first.
 
-Built as a lead-gen / value surface for [first-tree.ai](https://first-tree.ai).
+This repo is the **skill behind the First Tree production-scan trial**. Users reach it from the
+[first-tree.ai](https://first-tree.ai) production-scan landing page: the First Tree trial agent
+clones this repo and runs the `production-scan` skill against the repo the user connected. It is
+not a self-install tool — there is no separate standalone product to set up.
 
 ## What it does
 
@@ -19,8 +21,8 @@ Built as a lead-gen / value surface for [first-tree.ai](https://first-tree.ai).
 5. **Produces a report** — a savage, screenshot-worthy scorecard (0–100 scores per dimension
    and overall — numbers, never letter grades — with the blockers roasted) whose **fix
    instructions stay dead-serious and copy-pasteable** — plus a machine-readable
-   `scan-report.json` contract. It can also **file a GitHub issue per blocker**
-   in the scanned repo. The roast is full r/RoastMe register — it goes at the builder and
+   `scan-report.json` contract. On the closing prompt it can also **file a GitHub issue per
+   blocker** in the scanned repo (opt-in — never automatic). The roast is full r/RoastMe register — it goes at the builder and
    the code both (their choices, habits, AI-slop-vs-古法 tells, and the launch-day disaster
    they're walking into), always earned by a real `file:line` finding, never a cheap insult.
 
@@ -35,24 +37,18 @@ Built as a lead-gen / value surface for [first-tree.ai](https://first-tree.ai).
 The scanner takes the **highest** tier any answer implies, and if the code is riskier than your
 answers claimed, detected reality wins and upgrades the tier.
 
-## Quickstart
+## How it's used
 
-It's a [Claude Code](https://claude.com/claude-code) skill — install it, then ask in plain English.
+You don't install this yourself. From the [first-tree.ai](https://first-tree.ai) production-scan
+landing page you connect a repo; First Tree spins up a trial agent that clones this repo, runs the
+`production-scan` skill against your code, and posts the report back in the chat. The skill picks a
+report language, asks a few short calibration questions, runs the applicable audits, and produces
+the scored verdict — then offers to file issues or hand the findings to a First Tree team to fix.
 
-```bash
-# user-level install (available in every project)
-git clone https://github.com/agent-team-foundation/launch-readiness-scan.git
-mkdir -p ~/.claude/skills
-ln -s "$PWD/launch-readiness-scan/.claude/skills/production-scan" ~/.claude/skills/production-scan
-```
-
-Then, from inside the repo you want to check, open Claude Code and say:
-
-> *"Is my project production ready? Scan it before I launch."*
-
-The skill asks 4 short calibration questions, runs the applicable audits, prints the report, and
-writes it to `.production-scan/` in the scanned repo. Full walkthrough and the other install options
-(per-project, plugin) are in **[`docs/ONBOARDING.md`](docs/ONBOARDING.md)**.
+The skill is authored in [Claude Code](https://claude.com/claude-code) skill format
+(`.claude/skills/production-scan/`); the trial runtime clones and follows it. Changes to the scan
+behavior live in `SKILL.md` and `references/` here — a push to the default branch is what every
+trial picks up next, so this repo stays the single source of truth for the scan.
 
 ## Layout
 
@@ -74,7 +70,7 @@ writes it to `.production-scan/` in the scanned repo. Full walkthrough and the o
     ai-integration.md # AI-provider key exposure, spend caps, prompt injection, unsafe output
     mobile.md         # RN/Expo/native — token storage, bundled secrets, deep-link validation
 docs/
-  ONBOARDING.md       # install + first-run walkthrough + reading the report
+  ONBOARDING.md       # how the scan runs + reading the report
   DESIGN.md           # full design doc (rationale, decisions, adversarial-review fixes)
   REVIEWS.md          # the dual-review trail (Codex + Claude), how the skill was hardened
   verticals/          # per-vertical design docs

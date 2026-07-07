@@ -1,0 +1,160 @@
+{
+  "version": "1",
+  "scanned_at": "2026-06-30T12:00:00Z",
+  "repo": "tdoc",
+  "owner": "serenakeyitan",
+  "report_lang": "en",
+  "tier": "Launch-ready",
+  "tier_source": "calibration",
+  "verdict": "Not yet",
+  "verdict_reason": "2 serious findings (rate limiting, security headers)",
+  "verdict_quip": "Not a developer. An LLM's copy-paste button with commit access.",
+  "verdict_handle": "Prompt-and-Pray Merchant",
+  "roast_tldr": "Be honest — you didn't write this, you typed \"make me secure auth\" into a chatbot and shipped whatever fell out. A shiny timing-safe compare made you feel like an engineer while auth sat wide open.",
+  "hero_prose": "Timing-safe token compare, CodeQL in CI, a real offline test suite — you clearly know how to lock a door. Which makes it all the more impressive that you fitted that gorgeous lock to a house with two side doors taken clean off the hinges.",
+  "calibration": { "scale": "hundreds", "data": "personal data", "stage": "preparing to launch", "type": "side-project" },
+  "scan_depth": "DEEP",
+  "coverage": { "analyzed": 42, "total": 42 },
+  "score": 83,
+  "dimensions": [
+    {
+      "key": "secrets-credentials", "name": "Secrets & Credentials", "status": "fail", "n_a_reason": null,
+      "score": 88, "barb": "Clean today — one git add . from the news",
+      "findings": [
+        { "id": "secrets-stage2-_gitignore_0", "severity": "minor", "confidence": "confirmed",
+          "evidence": ".gitignore:0 — .env / .env* not listed (searched: repo root)",
+          "rule": "Ignore dotenv files before one carries a secret",
+          "fix": "Append .env / .env.* / !.env.example to .gitignore" }
+      ]
+    },
+    {
+      "key": "auth-access", "name": "Authentication & Access", "status": "fail", "n_a_reason": null,
+      "score": 48, "barb": "An open bar for brute-forcers, 24/7",
+      "findings": [
+        { "id": "rate-limiting-r1-worker_worker_js_1631", "severity": "serious", "confidence": "confirmed",
+          "evidence": "worker/worker.js:1631 — POST /api/auth/device/start proxies GitHub Device Flow with no rate limiter",
+          "rule": "Every public auth endpoint needs a per-IP + global cap",
+          "fix": "Gate the device endpoints on a per-IP KV counter returning 429 over the cap" },
+        { "id": "auth-a4-worker_worker_js_1774", "severity": "minor", "confidence": "confirmed",
+          "evidence": "worker/worker.js:1774 — requireUploadAuth guards the 4 mutating routes found; no default-deny test",
+          "rule": "Mutating routes need a default-deny guard test",
+          "fix": "Add a test asserting every POST/DELETE route calls requireUploadAuth" }
+      ]
+    },
+    {
+      "key": "input-data-safety", "name": "Input & Data Safety", "status": "fail", "n_a_reason": null,
+      "score": 88, "barb": "The door's open, but you swept the floor first",
+      "findings": [
+        { "id": "input-data-safety-i2-worker_worker_js_1610", "severity": "minor", "confidence": "confirmed",
+          "evidence": "worker/worker.js:1610 — author HTML returned verbatim from R2 (reader comments ARE escaped)",
+          "rule": "Verbatim author HTML is self-XSS scope only while single-owner",
+          "fix": "Isolate per-author origins before adding multi-author publishing" }
+      ]
+    },
+    {
+      "key": "error-handling", "name": "Error Handling", "status": "pass", "n_a_reason": null,
+      "score": 100, "barb": "23 try/catch pairs — genuinely, show-off",
+      "findings": []
+    },
+    {
+      "key": "tests-ci", "name": "Tests & CI", "status": "pass", "n_a_reason": null,
+      "score": 100, "barb": "CodeQL and an offline suite. Teacher's pet",
+      "findings": []
+    },
+    {
+      "key": "observability", "name": "Observability", "status": "fail", "n_a_reason": null,
+      "score": 88, "barb": "You'll hear it broke. Eventually. From a user",
+      "findings": [
+        { "id": "observability-o1-worker_worker_js_88", "severity": "minor", "confidence": "confirmed",
+          "evidence": "worker/worker.js:88 — errors only via console.error + wrangler tail; no error tracker",
+          "rule": "Uncaught errors need a tracker, not a terminal tail",
+          "fix": "Wire a Workers error tracker (Sentry / Logpush)" }
+      ]
+    },
+    {
+      "key": "deploy-config", "name": "Deploy Config", "status": "fail", "n_a_reason": null,
+      "score": 48, "barb": "Shipped to prod with no headers, very brave",
+      "findings": [
+        { "id": "deploy-config-d3-worker_worker_js_1616", "severity": "serious", "confidence": "confirmed",
+          "evidence": "worker/worker.js:1616 — doc-serve Response sets Content-Type only; no CSP / XFO / nosniff / HSTS",
+          "rule": "Served HTML needs framing + MIME-sniff protection headers",
+          "fix": "Add nosniff, frame-ancestors CSP and HSTS to doc-serve responses" },
+        { "id": "deploy-config-d5-worker_worker_js_19", "severity": "minor", "confidence": "confirmed",
+          "evidence": "worker/worker.js:19 — Access-Control-Allow-Origin: * without Allow-Credentials",
+          "rule": "Wildcard CORS is a liability the moment a response carries user data",
+          "fix": "Replace * with an explicit allowlist before serving anything sensitive" }
+      ]
+    },
+    {
+      "key": "performance", "name": "Performance", "status": "pass", "n_a_reason": null,
+      "score": 100, "barb": "Edge runtime carries you — no obvious N+1 or blocking hot path",
+      "findings": []
+    }
+  ],
+  "summary": { "fatal": 0, "serious": 2, "minor": 5, "n_a": 0 },
+  "mustfix": [
+    {
+      "tag": "High",
+      "title": "Congrats — you built a free brute-force playground",
+      "roast": "That's not an auth endpoint — it's an open bar: free, unlimited, 24/7, serving every stranger who fancies grinding your GitHub Device Flow quota to dust with one while(true).",
+      "evidence": "worker/worker.js:1631 — POST /api/auth/device/start\nworker/worker.js:1650 — POST /api/auth/device/poll\nproxy GitHub Device Flow with no rate limiter wired",
+      "cause": "Unthrottled auth endpoints let an attacker brute-force device codes or burn your Device Flow quota; any public auth surface needs a per-IP + global cap.",
+      "fix": "const ip = request.headers.get(\"CF-Connecting-IP\");\nconst n = Number(await env.RL.get(`rl:device:${ip}`)) || 0;\nif (n > 10) return new Response(\"rate limited\", { status: 429 });\nawait env.RL.put(`rl:device:${ip}`, String(n + 1), { expirationTtl: 60 });",
+      "verify": "for i in $(seq 1 15); do curl -s -o /dev/null -w \"%{http_code}\\n\" \\\n  https://<worker>/api/auth/device/start; done   # expect 429 after the cap"
+    },
+    {
+      "tag": "High",
+      "title": "You serve other people's HTML on your own origin and call it a day",
+      "roast": "Your doc-serve responses set Content-Type and stop there — no CSP, no X-Frame-Options, no nosniff.",
+      "evidence": "worker/worker.js:1616 — doc-serve Response sets Content-Type only;\nno CSP / X-Frame-Options / X-Content-Type-Options / Referrer-Policy / HSTS",
+      "cause": "Author HTML is served from the worker's own origin with no framing or MIME-sniff protection — a real clickjacking / sniff risk for an HTML publisher.",
+      "fix": "const headers = {\n  'Content-Type': 'text/html; charset=utf-8',\n  'X-Content-Type-Options': 'nosniff',\n  'Content-Security-Policy': \"frame-ancestors 'self'\",\n  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',\n};",
+      "verify": "curl -sI https://<worker>/d/<slug>/v/1 | grep -iE \\\n  'x-content-type|content-security|strict-transport'"
+    },
+    {
+      "tag": "Medium",
+      "title": "Your .gitignore is one line short of a public apology tour",
+      "roast": "Right now a stray git add . is all that stands between your secrets and a very public commit history.",
+      "evidence": ".gitignore:0 — .env / .env* not listed; a secret-bearing dotenv could be committed",
+      "cause": "An untracked .env is one `git add .` from leaking every key in it — once it hits history, rotating is the only fix.",
+      "fix": "# append to .gitignore\n.env\n.env.*\n!.env.example",
+      "verify": "git check-ignore .env   # should print .env"
+    },
+    {
+      "tag": "Medium",
+      "title": "Author HTML served verbatim — your diary on your own kitchen table",
+      "roast": "It's \"fine\" the way leaving your diary open on the kitchen table is fine — because it's your kitchen, for now.",
+      "evidence": "worker/worker.js:1610 — author HTML returned verbatim from R2 (reader comments/logins ARE escaped)",
+      "cause": "Self-XSS on the author's own tenant, not cross-user — acceptable on a single-owner worker where the author is the only writer.",
+      "fix": "if multi-author publishing is added, isolate each doc to a sandboxed per-author origin.",
+      "verify": "confirm no shared-origin multi-tenant publishing before scaling."
+    },
+    {
+      "tag": "Medium",
+      "title": "Wildcard CORS — door wide open, nothing worth stealing behind it yet",
+      "roast": "Access-Control-Allow-Origin: * is fine while nothing sensitive is on the other side — the moment something is, it's a liability.",
+      "evidence": "worker/worker.js:19 — Access-Control-Allow-Origin: * WITHOUT Allow-Credentials",
+      "cause": "Public non-credentialed API shape; fine while nothing sensitive is served, dangerous the instant a response carries user data.",
+      "fix": "if any response becomes sensitive, replace * with an explicit allowlist — never pair * with Allow-Credentials.",
+      "verify": "curl -sI <worker>/api/... | grep -i access-control"
+    },
+    {
+      "tag": "Medium",
+      "title": "4 mutating routes guarded — great until route #5 ships without it",
+      "roast": "Every write route is guarded today; the trouble is the sixth one nobody remembers to guard.",
+      "evidence": "worker/worker.js:1774,1859,1907,1981 — requireUploadAuth guards the 4 mutating routes found",
+      "cause": "A 5th mutating route could ship without the guard and nobody notices until it's abused.",
+      "fix": "add a default-deny test so any unguarded mutating route fails CI.",
+      "verify": "add a test asserting every POST/DELETE route calls requireUploadAuth."
+    },
+    {
+      "tag": "Medium",
+      "title": "Your errors are confessing to an empty room",
+      "roast": "console.error plus a terminal tail means you find out things broke from users, not from alerts.",
+      "evidence": "worker/worker.js:88 — errors only via console.error + wrangler tail; no error-tracking provider",
+      "cause": "You find out about breakage from users, not alerts — uncaught errors vanish the moment you stop tailing.",
+      "fix": "wire a Workers error tracker (Sentry / Logpush) so uncaught errors surface without tailing.",
+      "verify": "trigger a handled error and confirm it lands in the tracker."
+    }
+  ]
+}

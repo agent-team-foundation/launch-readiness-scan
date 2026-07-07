@@ -1,0 +1,3 @@
+# render-report.mjs writes <report_key>.html next to its input by default;
+# keep only the checked-in fixture json here.
+*.html
