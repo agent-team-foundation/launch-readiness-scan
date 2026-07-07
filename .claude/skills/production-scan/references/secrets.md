@@ -159,7 +159,7 @@ Decode is bounded (see "Decode bounds"). JWT payload is the one mandatory decode
 
 ### Stage 4 — public/anon client key: detect, but DEFER the datastore verdict to `auth`
 
-**Ownership (per SKILL.md Step 4 matrix): `auth` owns datastore authorization rules** (RLS /
+**Ownership (per SKILL.md ownership matrix): `auth` owns datastore authorization rules** (RLS /
 Firestore / Storage / Realtime — it has the full parser, sections A/D) and emits the "rows are
 world-open" verdict. **`secrets` does NOT re-parse rules and does NOT emit an open-store finding.**
 

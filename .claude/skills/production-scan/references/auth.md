@@ -3,9 +3,9 @@
 Reference module for the `auth` vertical. Five sections in the `_TEMPLATE.md` order. Per SKILL.md
 honesty rule (only `confirmed` findings may be `fatal`; `needs-check` capped at `serious`).
 
-Evidence + confidence use the SKILL.md pinned shape. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table).
+Evidence + confidence use the SKILL.md pinned shape. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md closed id-prefix table).
 
-**Scope vs `secrets` (ownership matrix, SKILL.md Step 4):**
+**Scope vs `secrets` (ownership matrix, SKILL.md ownership matrix):**
 - **This vertical is the canonical owner of datastore AUTHORIZATION RULES** — Supabase/Postgres RLS
   (section A), Firebase Firestore/Storage/Realtime rules (section D), GRANTs, and SECURITY DEFINER.
   It has the full rules parser, so it **emits the "datastore rows are world-open" verdict** at the

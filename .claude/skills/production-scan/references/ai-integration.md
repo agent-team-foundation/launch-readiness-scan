@@ -17,7 +17,7 @@ into a dangerous sink in the same/one-hop-visible code path. Anything requiring 
 or off-repo config (whether a spend cap is set in the provider console; whether an env var is actually
 client-reachable at build time) → needs-check, capped per SKILL.md honesty rule.
 
-**Ownership (per SKILL.md Step 4 matrix) — read this before emitting anything:**
+**Ownership (per SKILL.md ownership matrix) — read this before emitting anything:**
 - **The exposed-credential MATERIAL is owned by `secrets`.** An AI provider key that is a real
   secret sitting in a client-public env var / client bundle is *credential exposure* — `secrets`
   emits that `findings[]` row against its table (fatal at every tier). This module **DETECTS the
@@ -43,7 +43,7 @@ client-reachable at build time) → needs-check, capped per SKILL.md honesty rul
   Different control, different fix; the two cross-reference, never duplicate.
 
 The Tag column (`provable`/`needs-check`/`exoneration`) is a worksheet aid, not an emitted field — map
-to the closed `findings[]` schema per SKILL.md closed findings schema (Step 7): `provable`→`confirmed`,
+to the closed `findings[]` schema per SKILL.md closed findings schema: `provable`→`confirmed`,
 `needs-check`→`needs-check`, `exoneration`→no row.
 
 ---
@@ -286,7 +286,7 @@ Absence/out-of-repo evidence uses the SKILL.md evidence-schema sentinels: C1/C2 
 model call site (`…:0 — <absent> (searched: <scope>)`); off-repo-only facts use
 `repo:0 — out-of-repo verification required: <what>`.
 
-`id`/`rule` per SKILL.md closed findings schema (Step 7); `id` prefix = `ai-integration-<check>-<anchor>`.
+`id`/`rule` per SKILL.md closed findings schema; `id` prefix = `ai-integration-<check>-<anchor>`.
 Canonical `rule` one-liners (byte-identical across runs):
 
 | check | `rule` (canonical one-liner) |

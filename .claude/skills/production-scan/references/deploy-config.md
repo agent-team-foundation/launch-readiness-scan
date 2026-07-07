@@ -5,7 +5,7 @@ Per SKILL.md honesty rule (fatal only if confirmed); additionally this module re
 be reachable from the effective production entrypoint (Section 0) before a static match is
 confirmed/fatal.
 
-Evidence + confidence per SKILL.md pinned shape. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md Step 2.4 closed table).
+Evidence + confidence per SKILL.md pinned shape. Output target: finding rows that consolidate into the mapped **display dimension** in `scan-report.json` `dimensions[]` (SKILL.md closed id-prefix table).
 
 **Scope vs `secrets`:** the secrets vertical owns hardcoded **secret** values (keys, tokens,
 connection strings, tracked `.env` with live keys, tfstate/`.npmrc` with tokens). This vertical
