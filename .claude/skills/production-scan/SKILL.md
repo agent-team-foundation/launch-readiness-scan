@@ -646,21 +646,29 @@ VENDOR_RE='(^|/)(node_modules|vendor|dist|build|out|\.next|target|__pycache__|\.
 **MUST_SCAN — one command, no interpretation:**
 ```bash
 { grep -iE '(^|/)(main|index|app|server|middleware|auth)\.[^/.]+$|(^|/)(settings|urls|wsgi|asgi)\.py$|(^|/)(routes|application)\.rb$' "$WORK/source_list.txt" ; \
-  grep -iE '(^|/)(api|auth|routes?|controllers?|middleware|handlers?|config|services?|jobs?|workers?|tasks?|lib|domain|usecases?|processors?|core)/' "$WORK/full_list.txt" ; \
+  grep -iE '(^|/)(api|auth|routes?|controllers?|middleware|handlers?|config|services?|jobs?|workers?|tasks?|lib|domain|usecases?|processors?|core|endpoints?|resolvers?|graphql|rpc|views?|functions?)/' "$WORK/full_list.txt" ; \
+  grep -iE '(^|/)[^/]*(auth|login|logout|signup|session|password|passwd|token|secret|credential|users?|accounts?|permission|role|acl|proxy|request.?filter|ssrf|cors|csrf|upload|payment|billing|checkout|webhook|admin|jwt|oauth|crypto|encrypt|sanitiz|validat)[^/]*\.[^/.]+$' "$WORK/source_list.txt" ; \
   grep -iE '(^|/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|requirements[^/]*\.txt|pyproject\.toml|poetry\.lock|pipfile(\.lock)?|gemfile(\.lock)?|composer\.(json|lock)|go\.(mod|sum)|cargo\.(toml|lock)|pom\.xml|build\.gradle(\.kts)?|settings\.gradle(\.kts)?|[^/]*\.csproj|package\.swift|mix\.exs|pubspec\.ya?ml|androidmanifest\.xml|info\.plist|dockerfile[^/]*|docker-compose[^/]*|procfile|jenkinsfile|\.gitlab-ci\.ya?ml|fly\.toml|wrangler\.toml|vercel\.json|netlify\.toml|render\.ya?ml|railway\.(json|toml)|app\.ya?ml|template\.ya?ml|serverless\.ya?ml|samconfig\.toml|cdk\.json|[^/]*\.config\.[^/]+|\.env[^/]*)$|(^|/)\.github/workflows/[^/]+\.ya?ml$|(^|/)(k8s|kubernetes|helm|terraform|manifests|\.circleci)/' "$WORK/full_list.txt" ; } \
   | grep -viE '\.(test|spec)\.[^/]+$|(^|/)(tests?|__tests__|spec|fixtures)/' \
   | LC_ALL=C sort -u > "$WORK/must.txt"
 ```
 - Matches are **path-segment based and case-insensitive** — `src/app/api/x.ts`,
   `Controllers/UserController.cs`, `django_app/settings.py` all land in MUST_SCAN.
-- **The `services?/jobs?/workers?/tasks?/lib/domain/usecases?/processors?/core`
-  dirs are in the set on purpose** — the read-dependent verticals (error-handling's
+- **The `services/jobs/workers/tasks/lib/domain/usecases/processors/core` AND the
+  route-holding `endpoints/resolvers/graphql/rpc/views/functions` dirs are in the set
+  on purpose** — the read-dependent verticals (error-handling's
   swallow/over-broad-catch/floating-promise, auth's IDOR/guard-dominance dataflow,
   performance's N+1/unbounded-query) are detected by **reading a handler/service
   body**, not by a repo-wide grep. Those bodies live in exactly these dirs, so they
   must be fully read at every depth even when the rest of the tree is sampled — this
   is what keeps a sampled (SHALLOW/MINIMAL) scan from silently dropping a confirmed
   fatal that lives one hop off a route handler.
+- **Security-sensitive FILENAMES are in the set too** (3rd grep line) — a file
+  named `recover-password.js`, `users.js`, `private-request-filter.js`,
+  `request-proxy.js`, `oauth.py`, `webhook.ts`, etc. is risk surface no matter which
+  directory it sits in. Dir-based matching alone misses these when they live at the
+  top of `src/` named by function, not under a route dir (a real gap a live scan of
+  a 358-file app surfaced). Matching by security noun in the basename catches them.
 - If a pattern matches many files (barrel `index.ts` everywhere), scan them
   **all** — never narrow the set by judgment.
 - Test/spec files are excluded here by the final filter (they're covered by the
