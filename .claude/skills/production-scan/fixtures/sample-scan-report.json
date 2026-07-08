@@ -12,86 +12,159 @@
   "verdict_handle": "Prompt-and-Pray Merchant",
   "roast_tldr": "Be honest — you didn't write this, you typed \"make me secure auth\" into a chatbot and shipped whatever fell out. A shiny timing-safe compare made you feel like an engineer while auth sat wide open.",
   "hero_prose": "Timing-safe token compare, CodeQL in CI, a real offline test suite — you clearly know how to lock a door. Which makes it all the more impressive that you fitted that gorgeous lock to a house with two side doors taken clean off the hinges.",
-  "calibration": { "scale": "hundreds", "data": "personal data", "stage": "preparing to launch", "type": "side-project" },
+  "calibration": {
+    "scale": "hundreds",
+    "data": "personal data",
+    "stage": "preparing to launch",
+    "type": "side-project"
+  },
   "scan_depth": "DEEP",
-  "coverage": { "analyzed": 42, "total": 42 },
+  "coverage": {
+    "analyzed": 42,
+    "total": 42
+  },
   "score": 83,
   "dimensions": [
     {
-      "key": "secrets-credentials", "name": "Secrets & Credentials", "status": "fail", "n_a_reason": null,
-      "score": 88, "barb": "Clean today — one git add . from the news",
+      "key": "secrets-credentials",
+      "name": "Secrets & Credentials",
+      "status": "fail",
+      "n_a_reason": null,
+      "score": 88,
+      "barb": "Clean today — one git add . from the news",
       "findings": [
-        { "id": "secrets-stage2-_gitignore_0", "severity": "minor", "confidence": "confirmed",
+        {
+          "id": "secrets-stage2-_gitignore_0",
+          "severity": "minor",
+          "confidence": "confirmed",
           "evidence": ".gitignore:0 — .env / .env* not listed (searched: repo root)",
           "rule": "Ignore dotenv files before one carries a secret",
-          "fix": "Append .env / .env.* / !.env.example to .gitignore" }
+          "fix": "Append .env / .env.* / !.env.example to .gitignore"
+        }
       ]
     },
     {
-      "key": "auth-access", "name": "Authentication & Access", "status": "fail", "n_a_reason": null,
-      "score": 48, "barb": "An open bar for brute-forcers, 24/7",
+      "key": "auth-access",
+      "name": "Authentication & Access",
+      "status": "fail",
+      "n_a_reason": null,
+      "score": 48,
+      "barb": "An open bar for brute-forcers, 24/7",
       "findings": [
-        { "id": "rate-limiting-r1-worker_worker_js_1631", "severity": "serious", "confidence": "confirmed",
+        {
+          "id": "rate-limiting-r1-worker_worker_js_1631",
+          "severity": "serious",
+          "confidence": "confirmed",
           "evidence": "worker/worker.js:1631 — POST /api/auth/device/start proxies GitHub Device Flow with no rate limiter",
           "rule": "Every public auth endpoint needs a per-IP + global cap",
-          "fix": "Gate the device endpoints on a per-IP KV counter returning 429 over the cap" },
-        { "id": "auth-a4-worker_worker_js_1774", "severity": "minor", "confidence": "confirmed",
+          "fix": "Gate the device endpoints on a per-IP KV counter returning 429 over the cap"
+        },
+        {
+          "id": "auth-a4-worker_worker_js_1774",
+          "severity": "minor",
+          "confidence": "confirmed",
           "evidence": "worker/worker.js:1774 — requireUploadAuth guards the 4 mutating routes found; no default-deny test",
           "rule": "Mutating routes need a default-deny guard test",
-          "fix": "Add a test asserting every POST/DELETE route calls requireUploadAuth" }
+          "fix": "Add a test asserting every POST/DELETE route calls requireUploadAuth"
+        }
       ]
     },
     {
-      "key": "input-data-safety", "name": "Input & Data Safety", "status": "fail", "n_a_reason": null,
-      "score": 88, "barb": "The door's open, but you swept the floor first",
+      "key": "input-data-safety",
+      "name": "Input & Data Safety",
+      "status": "fail",
+      "n_a_reason": null,
+      "score": 88,
+      "barb": "The door's open, but you swept the floor first",
       "findings": [
-        { "id": "input-data-safety-i2-worker_worker_js_1610", "severity": "minor", "confidence": "confirmed",
+        {
+          "id": "input-data-safety-i2-worker_worker_js_1610",
+          "severity": "minor",
+          "confidence": "confirmed",
           "evidence": "worker/worker.js:1610 — author HTML returned verbatim from R2 (reader comments ARE escaped)",
           "rule": "Verbatim author HTML is self-XSS scope only while single-owner",
-          "fix": "Isolate per-author origins before adding multi-author publishing" }
+          "fix": "Isolate per-author origins before adding multi-author publishing"
+        }
       ]
     },
     {
-      "key": "error-handling", "name": "Error Handling", "status": "pass", "n_a_reason": null,
-      "score": 100, "barb": "23 try/catch pairs — genuinely, show-off",
+      "key": "error-handling",
+      "name": "Error Handling",
+      "status": "pass",
+      "n_a_reason": null,
+      "score": 100,
+      "barb": "23 try/catch pairs — genuinely, show-off",
       "findings": []
     },
     {
-      "key": "tests-ci", "name": "Tests & CI", "status": "pass", "n_a_reason": null,
-      "score": 100, "barb": "CodeQL and an offline suite. Teacher's pet",
+      "key": "tests-ci",
+      "name": "Tests & CI",
+      "status": "pass",
+      "n_a_reason": null,
+      "score": 100,
+      "barb": "CodeQL and an offline suite. Teacher's pet",
       "findings": []
     },
     {
-      "key": "observability", "name": "Observability", "status": "fail", "n_a_reason": null,
-      "score": 88, "barb": "You'll hear it broke. Eventually. From a user",
+      "key": "observability",
+      "name": "Observability",
+      "status": "fail",
+      "n_a_reason": null,
+      "score": 88,
+      "barb": "You'll hear it broke. Eventually. From a user",
       "findings": [
-        { "id": "observability-o1-worker_worker_js_88", "severity": "minor", "confidence": "confirmed",
+        {
+          "id": "observability-o1-worker_worker_js_88",
+          "severity": "minor",
+          "confidence": "confirmed",
           "evidence": "worker/worker.js:88 — errors only via console.error + wrangler tail; no error tracker",
           "rule": "Uncaught errors need a tracker, not a terminal tail",
-          "fix": "Wire a Workers error tracker (Sentry / Logpush)" }
+          "fix": "Wire a Workers error tracker (Sentry / Logpush)"
+        }
       ]
     },
     {
-      "key": "deploy-config", "name": "Deploy Config", "status": "fail", "n_a_reason": null,
-      "score": 48, "barb": "Shipped to prod with no headers, very brave",
+      "key": "deploy-config",
+      "name": "Deploy Config",
+      "status": "fail",
+      "n_a_reason": null,
+      "score": 48,
+      "barb": "Shipped to prod with no headers, very brave",
       "findings": [
-        { "id": "deploy-config-d3-worker_worker_js_1616", "severity": "serious", "confidence": "confirmed",
+        {
+          "id": "deploy-config-d3-worker_worker_js_1616",
+          "severity": "serious",
+          "confidence": "confirmed",
           "evidence": "worker/worker.js:1616 — doc-serve Response sets Content-Type only; no CSP / XFO / nosniff / HSTS",
           "rule": "Served HTML needs framing + MIME-sniff protection headers",
-          "fix": "Add nosniff, frame-ancestors CSP and HSTS to doc-serve responses" },
-        { "id": "deploy-config-d5-worker_worker_js_19", "severity": "minor", "confidence": "confirmed",
+          "fix": "Add nosniff, frame-ancestors CSP and HSTS to doc-serve responses"
+        },
+        {
+          "id": "deploy-config-d5-worker_worker_js_19",
+          "severity": "minor",
+          "confidence": "confirmed",
           "evidence": "worker/worker.js:19 — Access-Control-Allow-Origin: * without Allow-Credentials",
           "rule": "Wildcard CORS is a liability the moment a response carries user data",
-          "fix": "Replace * with an explicit allowlist before serving anything sensitive" }
+          "fix": "Replace * with an explicit allowlist before serving anything sensitive"
+        }
       ]
     },
     {
-      "key": "performance", "name": "Performance", "status": "pass", "n_a_reason": null,
-      "score": 100, "barb": "Edge runtime carries you — no obvious N+1 or blocking hot path",
+      "key": "performance",
+      "name": "Performance",
+      "status": "pass",
+      "n_a_reason": null,
+      "score": 100,
+      "barb": "Edge runtime carries you — no obvious N+1 or blocking hot path",
       "findings": []
     }
   ],
-  "summary": { "fatal": 0, "serious": 2, "minor": 5, "n_a": 0 },
+  "summary": {
+    "fatal": 0,
+    "serious": 2,
+    "minor": 5,
+    "n_a": 0
+  },
   "mustfix": [
     {
       "tag": "High",
@@ -156,5 +229,7 @@
       "fix": "wire a Workers error tracker (Sentry / Logpush) so uncaught errors surface without tailing.",
       "verify": "trigger a handled error and confirm it lands in the tracker."
     }
-  ]
+  ],
+  "arch_summary": "A single Cloudflare Worker (`worker/worker.js`, ~2k lines) fronting R2 for doc storage and KV for sessions — no framework, all hand-rolled routing off one big `switch`. GitHub Device Flow for auth (`/api/auth/device/*`), author HTML served straight from R2. Genuinely tidy for a solo worker: timing-safe token compare, a real test suite, CodeQL in CI. Which is exactly why it stings that the front door has no lock on the rate of knocking, and the responses go out with no security headers at all.",
+  "arch_transition": "The bones are good — the gaps are two you can close in an afternoon. Jokes off; here is exactly what to change."
 }

@@ -41,6 +41,12 @@
 
 Let's be clear about who I'm talking to: someone who *knows better*. This isn't a 2am one-shot-prompt repo — you wrote a real offline test suite, wired CodeQL, made the token compare timing-safe. Which is exactly why the two open doors are so funny. You did the hard, invisible security work and then skipped the two-line stuff a junior would catch: no rate limiter on the auth endpoints, zero security headers on the served docs. "It's behind Cloudflare" is doing a *lot* of unpaid overtime in that sentence. Verify those two at the edge, or the first stranger with a `while(true)` turns your `needs-check` into a 3am `incident`.
 
+## 🧬 What Even Is This
+
+A single Cloudflare Worker (`worker/worker.js`, ~2k lines) fronting R2 for doc storage and KV for sessions — no framework, all hand-rolled routing off one big `switch`. Auth is GitHub Device Flow (`/api/auth/device/*`); author HTML is served straight from R2. For a solo worker it's genuinely tidy: timing-safe token compare, a real test suite, CodeQL in CI. Which is exactly why it stings that the front door — the device-flow endpoints — has no lock on the *rate* of knocking, and the doc responses go out with no security headers at all. You built the vault and forgot the turnstile.
+
+> The bones are good — the gaps are two you can close in an afternoon. Jokes off; here's exactly what to change.
+
 ---
 
 ```
@@ -153,28 +159,51 @@ await env.RL.put(key, String(n + 1), { expirationTtl: 60 });
 
 ---
 
-### 📋 Also noted (6) minor items
+### 📋 Also noted (6) — worth fixing while you're in there
 
-*The stuff that won't sink you today — just the splinters you'll swear at later.*
+*The stuff that won't sink you today — just the splinters you'll swear at later. Each gets the same treatment as a blocker: evidence, the fix, the check. (Two shown in full; the rest follow the same shape.)*
 
-**Secrets & Credentials** — your `.gitignore` is one `.env*` line short of a very public apology tour (`.gitignore:0`, none tracked yet); add `.env` / `.env*` before the dotenv with the keys finds its way into a commit.
+#### 🟡 Your `.gitignore` is one line short of a public apology tour
 
-**Input & Data Safety** — author HTML is served verbatim from R2, which is "fine" the way leaving your diary on the kitchen table is fine because it's *your* kitchen (`worker/worker.js:1610`; reader comments/logins ARE escaped — self-XSS on the author's own tenant, not cross-user); accepted on a single-owner worker, isolate to a per-author origin if you ever add multi-author publishing.
+Right now a stray `git add .` is all that stands between your secrets and a very public commit history. It hasn't happened yet — which is the only reason this is yellow and not red.
 
-**Deploy Config** — `Access-Control-Allow-Origin: '*'` with no Allow-Credentials, i.e. the door's wide open but there's nothing worth stealing behind it *yet* (`worker/worker.js:19`); leave as-is if the API is meant to be public, just never marry `'*'` to Allow-Credentials.
+**Evidence**
+```
+.gitignore:0 — .env / .env* not listed; a secret-bearing dotenv could be committed
+```
+**Root cause** — an untracked `.env` is one `git add .` from leaking every key in it; once it hits history, rotating is the only fix.
+**The fix**
+```gitignore
+# append to .gitignore
+.env
+.env.*
+!.env.example
+```
+**Verify**
+```bash
+git check-ignore .env   # should print .env
+```
 
-**Authentication & Access** — `requireUploadAuth` guards the 4 mutating routes I could find, which is great until route #5 ships without it and nobody notices (`worker/worker.js:1774,1859,1907,1981`); add a default-deny test so an unguarded route fails CI instead of failing in prod.
+#### 🟡 4 mutating routes guarded — great until route #5 ships without it
 
-**Observability** — your errors are confessing to an empty room (`console.error` + `wrangler tail` only, `worker/worker.js:88`); optional at this tier, but wire a Workers error tracker (Sentry / Logpush) so you hear about breakage before your users do.
+Every write route is guarded *today*; the trouble is the sixth one nobody remembers to guard. A test turns "we always remember" into "CI won't let us forget."
 
-**Performance** — the list endpoint reads every row with no pagination or limit (`worker/worker.js:1402`); fine at demo size, but it's an unbounded scan that turns into an N+1 the day the table grows — add a `LIMIT` + cursor before that day.
+**Evidence**
+```
+worker/worker.js:1774,1859,1907,1981 — requireUploadAuth guards the 4 mutating routes found
+```
+**Root cause** — a 5th mutating route could ship without the guard and nobody notices until it's abused.
+**The fix** — add a default-deny test so any mutating route missing `requireUploadAuth` fails CI.
+**Verify** — add a test asserting every `POST`/`DELETE` route calls `requireUploadAuth`; confirm it goes red when you remove a guard.
+
+*(Also noted, same shape: author HTML served verbatim — `worker/worker.js:1610`; wildcard CORS with no Allow-Credentials — `worker/worker.js:19`; errors only via `console.error` + `wrangler tail` — `worker/worker.js:88`; unbounded list read with no `LIMIT`/cursor — `worker/worker.js:1402`.)*
 
 ---
 
-> 👉 **Want all of this fixed in one shot?**
-> **[Fix these with First Tree](https://cloud.first-tree.ai/quickstart?campaign=production-scan&repo=https%3A%2F%2Fgithub.com%2Fserenakeyitan%2Ftdoc&action=fix) and it fixes them all at once — free.**
+> 👉 **Want an agent to fix every one of these for you — and keep them fixed?**
+> **Spin up your own First Tree team and it works through the whole list. (See the prompt below.)**
 
-📄 **Hosted report:** https://first-tree.ai/production-scan/r/serenakeyitan-tdoc-20260703
+📄 **Hosted report:** https://report.first-tree.ai/serenakeyitan-tdoc-20260703-1ef54214.html — expires in 7 days
 
 ---
 

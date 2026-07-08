@@ -98,6 +98,33 @@
     .rc-banner::after { content: ""; flex: 1; height: 1px; background: var(--color-border); }
     .rc-lead { color: var(--color-text-dim); font-style: italic; font-size: 15px; margin: -8px 0 16px; }
 
+    /* ── architecture summary (roast zone) + transition into the fix zone ── */
+    .rc-arch { color: rgba(255,255,255,0.80); font-size: 15.5px; line-height: 1.65; margin: -6px 0 4px; overflow-wrap: anywhere; }
+    .rc-arch code { font-family: var(--font-mono); font-size: 0.86em; background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.10); border-radius: 5px; padding: 1px 5px; color: #cfe8ff; overflow-wrap: anywhere; }
+    .rc-transition { color: rgba(255,255,255,0.92); font-size: 15.5px; font-weight: 600; line-height: 1.55;
+      margin: 18px 0 4px; padding-left: 14px; border-left: 2px solid var(--color-accent, #80EE64); }
+
+    /* ── findings-by-priority overview table ── */
+    .rc-findtable { width: 100%; border-collapse: collapse; border: 1px solid var(--color-border);
+      border-radius: 10px; overflow: hidden; font-size: 13.5px; table-layout: fixed; }
+    .rc-findtable th, .rc-findtable td { border-top: 1px solid var(--color-border); padding: 9px 12px; text-align: left; vertical-align: top; }
+    .rc-findtable thead th { border-top: 0; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .08em;
+      text-transform: uppercase; color: var(--color-text-dim); background: rgba(255,255,255,0.03); }
+    .rc-findtable th:nth-child(1), .rc-findtable td:nth-child(1) { width: 88px; }
+    .rc-findtable th:nth-child(2), .rc-findtable td:nth-child(2) { width: 26%; }
+    .rc-findtable th:nth-child(4), .rc-findtable td:nth-child(4) { width: 92px; }
+    .rc-find-area { color: rgba(255,255,255,0.82); overflow-wrap: anywhere; }
+    .rc-find-issue { color: rgba(255,255,255,0.70); line-height: 1.45; overflow-wrap: anywhere; }
+    .rc-conf { font-family: var(--font-mono); font-size: 10px; letter-spacing: .04em; }
+    .conf-confirmed { color: #7bd88f; }
+    .conf-needs-check { color: #ffae5c; }
+    @media (max-width: 560px) {
+      .rc-findtable { font-size: 12.5px; }
+      .rc-findtable th, .rc-findtable td { padding: 7px 8px; }
+      .rc-findtable th:nth-child(1), .rc-findtable td:nth-child(1) { width: 66px; }
+    }
+
     /* ── breakdown grid ── */
     .rc-breakdown { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .rc-bcell { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 11px; padding: 13px 15px; }
@@ -119,6 +146,7 @@
     .ftag-critical { color: #ff5f56; }
     .ftag-high     { color: #ffae5c; }
     .ftag-medium   { color: #ffd84d; }
+    .ftag-low      { color: #9ecbff; }
     .rc-fix-title { font-family: var(--font-primary); font-size: 16px; font-weight: 700; color: #fff; line-height: 1.3; }
     .rc-fix-roast { color: rgba(255,255,255,0.62); font-size: 14px; margin: 8px 0 0; line-height: 1.5; }
     .rc-fixtable { width: 100%; border-collapse: collapse; border: 1px solid var(--color-border); border-radius: 10px; overflow: hidden; }
@@ -219,6 +247,8 @@
 
     {{HERO_PROSE_BLOCK}}
 
+    {{ARCH_BLOCK}}
+
     <!-- ═══ SCORE BREAKDOWN ═══ -->
     <div class="rc-banner">{{BANNER_SCORE}}</div>
     <p class="rc-lead">{{DIM_LEAD}}</p>
@@ -226,6 +256,8 @@
     <div class="rc-breakdown">
       {{BREAKDOWN_CELLS}}
     </div>
+
+    {{FINDINGS_BLOCK}}
 
     {{MUSTFIX_BLOCK}}
 
@@ -276,6 +308,21 @@
   </tbody>
 </table>
 </template>
+<template id="tpl-arch-block">
+<div class="rc-banner">{{BANNER_ARCH}}</div>
+<p class="rc-arch">{{ARCH_SUMMARY}}</p>
+{{ARCH_TRANSITION_LINE}}
+</template>
+<template id="tpl-findings-block">
+<div class="rc-banner">{{BANNER_FINDINGS}}</div>
+<table class="rc-findtable">
+  <thead><tr><th>{{TH_PRIO}}</th><th>{{TH_AREA}}</th><th>{{TH_ISSUE}}</th><th>{{TH_CONF}}</th></tr></thead>
+  <tbody>
+    {{FINDINGS_ROWS}}
+  </tbody>
+</table>
+</template>
+<template id="tpl-finding-row"><tr><td><span class="rc-f-tag ftag-{{PRIO_LC}}">{{PRIO}}</span></td><td class="rc-find-area">{{AREA}}</td><td class="rc-find-issue">{{ISSUE}}</td><td><span class="rc-conf conf-{{CONF_CLS}}">{{CONF_LABEL}}</span></td></tr></template>
 <template id="tpl-radar">
 <div class="rc-radar rc-radar-out">
   <svg width="260" height="244" viewBox="0 0 320 300" role="img" aria-label="readiness radar — one axis per applicable dimension">

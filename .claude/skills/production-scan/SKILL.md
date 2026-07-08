@@ -367,6 +367,18 @@ vibe-coded slop", "you didn't write this, you *summoned* it") — and **古法/a
 patterns ("古法手搓" / "老法师木鱼敲了三年" / "you hand-carved a JWT parser like it's a
 woodworking hobby"); roast the over-engineering and the reinvented-badly wheels.
 
+**The `🧬 What Even Is This` architecture summary — savage read, load-bearing facts.**
+This section (report Section order 1b) is where you say what the thing *is* and roast the
+architecture itself — the archetype above, the stack, the shape, the wiring. It is the most
+tempting place to drift into vibes, so the bar is HARDER here, not softer: **every
+architectural claim must point at a real file you actually read** — a `package.json`
+dependency, the directory layout, a config file, an import you saw. "Feels over-engineered"
+is not allowed; "you hand-rolled routing in one 2k-line `worker.js` `switch` instead of
+reaching for a router" is — because it names the file. The roast is the voice; the facts are
+load-bearing (same *evidence-or-it-doesn't-count* rule as findings). Wrap file/dep/path refs
+in `backticks`. Then pivot on one transition line into the professional fix zone. If you
+can't ground the read in real files, omit the section rather than invent an architecture.
+
 **Savage everywhere a human reads prose — not just the hero.** (The MBTI rule:
 personality tests go viral because they're *not serious and fun* — a real diagnosis
 wrapped in a voice you want to screenshot. The whole prose surface is the viral layer.)
@@ -1026,6 +1038,8 @@ re-scan read **only the JSON** — Markdown is a human-only leaf.
   "verdict_emoji": "<single emoji grown from THIS scan for the card headline (🏠 doors-open, 🤖 AI-slop, …), per the Voice register; the HTML renderer uses it beside verdict_handle. Omit ⇒ the HTML falls back to 🤖.>",
   "roast_tldr": "<the ≤60-word TL;DR roast paragraph for the share card (Section order 1e), in report_lang; the renderer prints it verbatim (prose-guarded). Omit/empty ⇒ the card's TL;DR roast is simply absent.>",
   "hero_prose": "<one or two sentences of hero prose under the card (praise-then-stab), in report_lang. Omit/empty ⇒ no hero prose line.>",
+  "arch_summary": "<savage-but-TRUE 'what even is this' paragraph (Section order 1f), in report_lang, ≤2500 chars. Names the stack/framework/shape and roasts the architecture — but EVERY claim points at a real file (`package.json` deps, dir paths, config); wrap those file refs in `backticks` (rendered as <code>). The roast is the voice; the facts must be real. Omit/empty ⇒ no architecture section.>",
+  "arch_transition": "<one-line bridge (Section order 1g) that pivots from the roast into the professional fix zone, in report_lang, ≤400 chars. e.g. 'The bones are good — here's exactly what to change.' Omit/empty ⇒ no transition line.>",
   "calibration": { "scale": "...", "data": "...", "stage": "...",
                    "type": "..." },                         // inferred profile (from code; not asked)
   "scan_depth": "DEEP",                                     // DEEP | SHALLOW | MINIMAL (step 1.1b)
@@ -1256,6 +1270,18 @@ is its one-line plain-English meaning.
    praise-then-stab) that concede what's real, then pivot to the open doors. (The
    score/handle/severity counts live in the card, so there is no separate at-a-glance
    line.)
+1b. **`## 🧬 What Even Is This` — the architecture summary (roast zone).** One savage-but-TRUE
+   paragraph that tells the reader, in plain language, what this project actually is — the
+   stack/framework, the shape (single worker? Next app? monorepo?), how it's wired — and
+   roasts *that*. This is real markdown prose (NOT a container), so `inline code` renders:
+   wrap every file/dep/path reference in backticks. **Fact discipline (the ONE hard rule):
+   every architectural claim must point at a real file you read** — `package.json` deps, the
+   directory layout, a config file, an import graph. The roast is the *voice*; the facts are
+   *load-bearing* and must be true (same "evidence or it doesn't count" bar as findings — no
+   "feels messy" without a file behind it). Then **one transition line** (`arch_transition`)
+   that pivots from the roast into the professional zone below ("The bones are good — here's
+   exactly what to change."). Grown from THIS scan; localized per `report_lang`. Omit the
+   whole section if you genuinely can't ground an architecture read in real files.
 2. **If hard-capped:** one line stating the cap and why (which fatal/serious; if the
    run is `needs-check`-dominated on core authz, lead with the unverifiable surface —
    "I could not confirm your data is protected; verify this first" — never a
@@ -1324,14 +1350,18 @@ is its one-line plain-English meaning.
    lead line only; **Evidence / Root cause / The fix / Verify** stay dead-serious clean
    engineering. Put a `---` between consecutive must-fix tables so each reads as its own
    unit.
-6. **The `📋 ALSO NOTED (N)` banner container, then a plain markdown list.** Like the
-   must-fix remediation, minors carry inline `` `file:line` `` and code, so the list
-   itself is **real markdown** (a container would mangle the inline code) — only the
-   banner heading is a fenced container. Under it, one compact line per minor:
-   `**Area** — barbed one-liner (\`file:line\`); one-line fix.` (bold area label, a
-   praise-then-stab barb, inline `file:line`, fix after a semicolon). Keep these tighter
-   than the must-fix blocks — one or two lines each, not a raw bullet dump. No `<details>`,
-   no other HTML.
+6. **The `📋 ALSO NOTED (N)` banner container, then a FULL fix block per minor.** These
+   are the "also worth doing" tier — not launch-blockers, but the user asked for enough to
+   actually fix, so give each minor the **same 4-part remediation as a must-fix**: a
+   praise-then-stab **roast headline**, then a hard pivot to **Evidence** (`file:line`),
+   **Root cause**, **The fix** (copy-pasteable diff/command), **Verify** (the check). Only
+   the banner heading is a fenced container; the blocks under it are real markdown + code
+   fences (so inline code and diffs render). Keep the *roast* a touch lighter than a
+   blocker's ("worth a tidy" not "you're one curl from disaster"), but the **fix code must
+   be exactly as correct as a must-fix** — a minor with a hand-wavy fix is worse than no
+   minor. This matches the HTML renderer, which already renders every Medium/Low finding as
+   a full "Also Noted" fix block. (The must-fix banner means "can't launch until fixed";
+   minors NEVER sit under it — they live here.)
 7. **`---` rule, then the fix-offer teaser — NO LINK (the popup is the conversion).**
    End the report body with a short blockquote that promises the one-shot fix and points
    at the popup that's about to appear — it is **plain prose, never a markdown link**:
