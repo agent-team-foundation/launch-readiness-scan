@@ -26,7 +26,7 @@ NOT unconditional — it happens only if the user opts into it in the closing po
 | Stage | Steps (legacy labels, kept as sub-tags) | Produces | Gate |
 | --- | --- | --- | --- |
 | **STAGE 0 — OPENING** | step 0.1 — report **language**, ONE ask, up front before any scanning; the audit tier is **inferred from the code** (step 0.2), not asked | `report_lang`, inferred `tier` | language asked via `chat ask`, up front, before any scan; nothing else asked here |
-| **STAGE 1 — SCAN** | step 1.1 (1.1a root · 1.1b size/depth · 1.1c file set) → step 1.2 cache check → step 1.3 verticals → step 1.4 tier → step 1.5 run | `scan_depth`, `cache_key`, `findings[]` | cache HIT → render cached report, resume at STAGE 4; MISS → continue |
+| **STAGE 1 — SCAN** | step 1.1 (1.1a root · 1.1b size + **complexity gate** → depth · 1.1c read set) → step 1.2 cache check → step 1.3 verticals → step 1.4 tier → step 1.5 run (+ grep-hit promotion) | `scan_depth`, `cache_key`, `findings[]` | cache HIT → render cached report, resume at STAGE 4; MISS → continue |
 | **STAGE 2 — JUDGE** | step 2.1 (deterministic verdict function) | `verdict` | verdict comes from the table, not discretion |
 | **STAGE 3 — REPORT** | Scoring → step 3.1 artifacts + JSON → `scan-report.md` shape (voice per the Voice register) | `scan-report.json`/`.md`, `latest.json` | report rendered to the user |
 | **STAGE 4 — PUBLISH** | step 4.1 (render via `scripts/render-report.mjs` → upload `<report_key>.json` then `.html` to S3, gated → hosted URL, or honest upload-failed line) | the report's final line, `report_key` | honest-URL rule satisfied |
@@ -544,11 +544,17 @@ owner="${rest##*[:/]}"         # last segment after the final ':' or '/' = owner
 and dependencies: module greps sweep the on-disk tree, so total bytes bound the
 real workload regardless of what git tracks.
 
-#### 1.1b — Repository size detection
+#### 1.1b — Repository size + complexity → scan depth
 
-Scan depth is decided by **exactly one variable: the source-file count**, produced
-by **exactly one command pipeline**. (Never mix in a disk-size threshold here —
-two overlapping axes made the depth non-deterministic.)
+Scan depth is decided by **two deterministic complexity axes — source-file count
+AND total source LOC — combined by `max()`** (step 4 below). Each axis is a byte-
+reproducible measure mapped through closed integer ranges to a tier {0,1,2}; `max()`
+of two total orders is a single pure function, so the depth is deterministic. (This
+is NOT the old banned "two racing thresholds" — that was ambiguous because either
+threshold could independently flip the same output with no defined tiebreak; `max()`
+has exactly one output per (count, LOC) and is monotone, so it can only ever read
+MORE conservatively, never silently less. Still no disk-size/`du` axis — bytes on
+disk include `.git` and vendored trees and are not a reading-cost measure.)
 
 Fixed vocabulary used by every command below:
 
@@ -593,13 +599,40 @@ VENDOR_RE='(^|/)(node_modules|vendor|dist|build|out|\.next|target|__pycache__|\.
 3. **Hard abort:** count > 50,000 → "Too many files to scan efficiently"
    (fail gracefully, suggest scanning a subdirectory).
 
-4. **Determine scan depth from the count — closed, non-overlapping ranges:**
-   - **DEEP SCAN** (count ≤ 500): full analysis of every SOURCE_LIST file
-   - **SHALLOW SCAN** (501 ≤ count ≤ 5000): MUST_SCAN set + deterministic 1-in-5 sample
-   - **MINIMAL SCAN** (count > 5000): MUST_SCAN set only
+4. **Measure complexity, then determine scan depth from it — the complexity gate.**
+   Reading is the only expensive operation (each file the agent reads+analyzes
+   costs seconds; the module greps are milliseconds). A repo is "complex" — and
+   too costly to read in full — along **two** independent axes: **file count** AND
+   **total source LOC**. A 400-file repo of 200k LOC is as expensive to fully read
+   as a 5000-file one, so it must tier the same way. Measure LOC deterministically
+   from the SAME sorted `source_list.txt` (byte-reproducible; `wc -l` is exact):
 
-   Every count maps to exactly one depth. Log:
-   `Repository: {count} source files → Using {DEPTH} scan`
+   ```bash
+   LOC=$(LC_ALL=C sort -u "$WORK/source_list.txt" \
+     | while IFS= read -r f; do [ -f "./$f" ] && wc -l < "./$f"; done \
+     | awk '{s+=$1} END{print s+0}')
+   ```
+
+   **Depth = `max()` of two independent, closed-range tiers** (this is the *only*
+   correct way to combine two axes — the old "one axis only" rule (1.1b intro) was
+   there because two *racing thresholds* were ambiguous; two total orders combined
+   by `max()` are a single pure function, so determinism holds, and it is monotone:
+   raising either axis can only make the scan MORE conservative, never silently
+   read less than either axis alone demands):
+
+   - `count_tier` = count ≤ 500 → 0 · count ≤ 5000 → 1 · else → 2
+   - `loc_tier`   = LOC ≤ 40000 → 0 · LOC ≤ 250000 → 1 · else → 2
+   - `complexity = max(count_tier, loc_tier)` → **0 = DEEP · 1 = SHALLOW · 2 = MINIMAL**
+
+   So a 400-file / 200k-LOC repo (count_tier 0, loc_tier 1) → **SHALLOW**, while a
+   400-file / 20k-LOC repo (both 0) → **DEEP**. Every (count, LOC) maps to exactly
+   one depth. The count>50,000 hard-abort (step 3) and the 10 GiB valve (1.1a) are
+   untouched — they are safety aborts, not the depth axis. Log both axes:
+   `Repository: {count} files / {LOC} LOC → count_tier {c}, loc_tier {l} → {DEPTH} scan (max)`
+
+   What each depth reads is defined in 1.1c below (the read set is the same three
+   universes at every depth — MUST_SCAN + grep-evidence hits + a depth-scaled
+   deterministic sample — only the sample stride changes).
 
 #### 1.1c — Which files get full analysis (fixed commands, zero judgment)
 
@@ -613,37 +646,70 @@ VENDOR_RE='(^|/)(node_modules|vendor|dist|build|out|\.next|target|__pycache__|\.
 **MUST_SCAN — one command, no interpretation:**
 ```bash
 { grep -iE '(^|/)(main|index|app|server|middleware|auth)\.[^/.]+$|(^|/)(settings|urls|wsgi|asgi)\.py$|(^|/)(routes|application)\.rb$' "$WORK/source_list.txt" ; \
-  grep -iE '(^|/)(api|auth|routes?|controllers?|middleware|handlers?|config)/' "$WORK/full_list.txt" ; \
+  grep -iE '(^|/)(api|auth|routes?|controllers?|middleware|handlers?|config|services?|jobs?|workers?|tasks?|lib|domain|usecases?|processors?|core)/' "$WORK/full_list.txt" ; \
   grep -iE '(^|/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|requirements[^/]*\.txt|pyproject\.toml|poetry\.lock|pipfile(\.lock)?|gemfile(\.lock)?|composer\.(json|lock)|go\.(mod|sum)|cargo\.(toml|lock)|pom\.xml|build\.gradle(\.kts)?|settings\.gradle(\.kts)?|[^/]*\.csproj|package\.swift|mix\.exs|pubspec\.ya?ml|androidmanifest\.xml|info\.plist|dockerfile[^/]*|docker-compose[^/]*|procfile|jenkinsfile|\.gitlab-ci\.ya?ml|fly\.toml|wrangler\.toml|vercel\.json|netlify\.toml|render\.ya?ml|railway\.(json|toml)|app\.ya?ml|template\.ya?ml|serverless\.ya?ml|samconfig\.toml|cdk\.json|[^/]*\.config\.[^/]+|\.env[^/]*)$|(^|/)\.github/workflows/[^/]+\.ya?ml$|(^|/)(k8s|kubernetes|helm|terraform|manifests|\.circleci)/' "$WORK/full_list.txt" ; } \
   | grep -viE '\.(test|spec)\.[^/]+$|(^|/)(tests?|__tests__|spec|fixtures)/' \
   | LC_ALL=C sort -u > "$WORK/must.txt"
 ```
 - Matches are **path-segment based and case-insensitive** — `src/app/api/x.ts`,
   `Controllers/UserController.cs`, `django_app/settings.py` all land in MUST_SCAN.
+- **The `services?/jobs?/workers?/tasks?/lib/domain/usecases?/processors?/core`
+  dirs are in the set on purpose** — the read-dependent verticals (error-handling's
+  swallow/over-broad-catch/floating-promise, auth's IDOR/guard-dominance dataflow,
+  performance's N+1/unbounded-query) are detected by **reading a handler/service
+  body**, not by a repo-wide grep. Those bodies live in exactly these dirs, so they
+  must be fully read at every depth even when the rest of the tree is sampled — this
+  is what keeps a sampled (SHALLOW/MINIMAL) scan from silently dropping a confirmed
+  fatal that lives one hop off a route handler.
 - If a pattern matches many files (barrel `index.ts` everywhere), scan them
   **all** — never narrow the set by judgment.
 - Test/spec files are excluded here by the final filter (they're covered by the
   `tests` vertical's own commands, which sweep the whole tree anyway).
 
-**SHALLOW SCAN = MUST_SCAN + deterministic 1-in-5 sample of the rest:**
+**The read set = MUST_SCAN ∪ grep-hits ∪ a depth-scaled sample — same three
+universes at every depth; only the sample stride changes.** This is the
+"top-down / on-demand" read: always read the risk core (MUST_SCAN) and every file
+the greps already flagged (follow the evidence), then sample the untouched
+remainder at a rate set by depth. It is a **two-phase read** because the grep-hits
+aren't known until the module greps run in 1.5 — read must + sample first, then the
+promoted hits after the greps (this is already the natural "greps sweep, then read
+the flagged files" order).
+
+**Phase 1 — at 1.1c (before the greps): the base read set = MUST_SCAN + a
+depth-scaled deterministic sample of the rest.**
 ```bash
-LC_ALL=C comm -23 "$WORK/source_list.txt" "$WORK/must.txt" \
-  | awk 'NR % 5 == 1' > "$WORK/sample.txt"
+LC_ALL=C comm -23 "$WORK/source_list.txt" "$WORK/must.txt" > "$WORK/rest.txt"
+case "$scan_depth" in
+  DEEP)    cp "$WORK/rest.txt" "$WORK/sample.txt" ;;                   # stride 1 = read all the rest
+  SHALLOW) awk 'NR % 5  == 1' "$WORK/rest.txt" > "$WORK/sample.txt" ;; # 1-in-5  (the existing rate)
+  MINIMAL) awk 'NR % 20 == 1' "$WORK/rest.txt" > "$WORK/sample.txt" ;; # 1-in-20 thin safety sample (was: zero)
+esac
+LC_ALL=C sort -u "$WORK/must.txt" "$WORK/sample.txt" > "$WORK/base_read.txt"
 ```
-Same repo state → byte-identical `must.txt` + `sample.txt`, every run.
-(`NR % 5 == 1` selects ceil(N/5) — "≈20%", not exactly 20%.)
-- Report note: `Shallow scan — {X} of {Y} source files fully analyzed
-  (must-scan + deterministic sample)` where
-  **X** = `comm -12 "$WORK/source_list.txt" "$WORK/must.txt" | wc -l` plus
-  `wc -l < "$WORK/sample.txt"`, **Y** = the 2.1 count.
-  Record both in `scan-report.json` → `coverage`.
+Same repo state → byte-identical `must.txt` + `sample.txt` + `base_read.txt`, every run.
 
-**MINIMAL SCAN = MUST_SCAN only** (no sample). Report warning:
-`Large repository — minimal scan performed. Manual review recommended.`
+**Phase 2 — during 1.5 (as the greps run): promote every grep-hit file.**
+Each module grep in 1.5 already sweeps the whole tree; append the paths it matches
+to `$WORK/hits_raw.txt`. After the greps, materialize the hits and the final set:
+```bash
+LC_ALL=C sort -u "$WORK/hits_raw.txt" 2>/dev/null | grep -E "$EXT_RE" > "$WORK/hits.txt" || : > "$WORK/hits.txt"
+LC_ALL=C sort -u "$WORK/base_read.txt" "$WORK/hits.txt" > "$WORK/read_set.txt"
+```
+A source file with ANY mechanical hit is promoted into the full-read set at **every**
+depth — the evidence-driven, on-demand promotion.
 
-**DEEP SCAN = every SOURCE_LIST file + the non-source MUST_SCAN files**
-(manifests/config/infra always get read — a Terraform/Docker-only repo has a
-near-empty SOURCE_LIST but its entire risk surface lives in MUST_SCAN).
+**READ_SET (`$WORK/read_set.txt`) is the full-analysis file list.** Invariant:
+`must.txt` and every grep-flagged file are ALWAYS fully read — the sample only ever
+ADDS from the never-flagged, never-must remainder, so nothing important is sampled
+out. DEEP still reads every source file (rest read whole) plus the non-source
+MUST_SCAN files (manifests/config/infra — a Terraform/Docker-only repo has a
+near-empty SOURCE_LIST but its risk surface is all MUST_SCAN). MINIMAL now keeps a
+1-in-20 safety sample instead of reading the tail blind.
+
+- **Coverage note (record in `scan-report.json` → `coverage`, and warn when below DEEP):**
+  **X** = `wc -l < "$WORK/read_set.txt"`, **Y** = the 1.1b count. Report line:
+  `Scan coverage — {X} of {Y} source files fully analyzed (must-scan + grep-evidence{, + 1-in-{k} sample of the rest})`.
+  When `scan_depth` ≠ DEEP, also emit: `⚠️ Partial coverage ({DEPTH}) — {Y−X} hit-free files were sampled, not fully read; manual review recommended for anything the greps couldn't reach.` — never let a sampled scan present as a full one.
 
 **Oversized files:** while analyzing, skip any single file whose
 `wc -c` exceeds **10485760 bytes** (10 MiB, exact integer compare) with a
@@ -836,7 +902,16 @@ For every applicable vertical: **read `references/<key>.md`, then run its checks
 mechanically** (its regexes / globs / decode steps), and classify each finding by
 its per-tier severity table at the chosen tier. Collect findings; do not judge yet.
 
-- **One shared read.** A single pass over the repo source serves all verticals
+- **The read set is `$WORK/read_set.txt` (built in 1.1c, phase 1 + phase 2).** The
+  greps in Universe A always sweep the WHOLE tree (they are cheap and repo-wide, so
+  no mechanical finding depends on depth); the agent **reads and analyzes in full**
+  exactly the files in `read_set.txt` — MUST_SCAN + grep-hits + the depth-scaled
+  sample. Phase-2 promotion happens HERE: **as each module's mechanical grep runs,
+  append the source paths it matches to `$WORK/hits_raw.txt`** (`… | tee -a "$WORK/hits_raw.txt"`
+  or an explicit append), then materialize `hits.txt` / `read_set.txt` per 1.1c
+  phase 2 and read any newly-promoted hit file not already read. This is the
+  concrete on-demand step: the greps flag, then you read the flagged files.
+- **One shared read.** A single pass over the read set serves all verticals
   (single-agent, no fan-out).
 - **Secrets git-history is a SEPARATE pass.** The history scan (`secrets.md`'s own
   Stage 6: `git log -p --all --full-history`, redacted) is NOT part of the shared
@@ -1638,7 +1713,7 @@ fix; building a team is what applies + tracks them.
 | Stage | Required action | Gate (must be true) |
 | --- | --- | --- |
 | **0 Opening** | step 0.1 — report **language**, ONE `chat ask`, UP FRONT before any scanning; the tier is inferred from the code (step 0.2), not asked | Language asked via `chat ask` before any scan — never skipped, never assumed English, never start scanning before it's answered; NO calibration questionnaire |
-| **1 Scan** | 1.1a anchor → 1.1b count/depth → 1.1c file set → step 1.2 cache check (key per the step 1.2 SINGLE definition — no re-derivation) → 1.3 verticals → step 1.4 tier → step 1.5 run | Cache decision made (HIT → cached report RENDERED to the user, resume at Stage 4); every finding cites real `file:line` or a sentinel; unassessable verticals marked n/a |
+| **1 Scan** | 1.1a anchor → 1.1b count+LOC complexity → depth = max() → 1.1c read set (must + sample) → step 1.2 cache check (key per the step 1.2 SINGLE definition — no re-derivation) → 1.3 verticals → step 1.4 tier → step 1.5 run + grep-hit promotion | Cache decision made (HIT → cached report RENDERED to the user, resume at Stage 4); read set = must-scan ∪ grep-hits ∪ depth-scaled sample; partial-coverage warning fired when below DEEP; every finding cites real `file:line` or a sentinel; unassessable verticals marked n/a |
 | **2 Judge** | step 2.1 table applied to in-scope findings | Verdict comes from the table, not discretion |
 | **3 Report** | Scores computed once (§ Scoring) and stored; JSON + markdown + `latest.json` written under `.production-scan/` (gitignored); cache wrapper saved on a miss | Markdown rendered to the user in `report_lang` with the Voice register applied; JSON is the single source of truth |
 | **4 Publish** | step 4.1 renders via `scripts/render-report.mjs` and uploads `<report_key>.json` then `<report_key>.html` to S3, gated per CONTRACT: S3 publish | Final line satisfies the honest-URL rule (hosted URL on success + 7-day note, or honest upload-failed line + cause; no dead links, no local path); on failure, no `<report_key>.json` handoff is promised |
