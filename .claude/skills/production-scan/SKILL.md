@@ -621,7 +621,7 @@ VENDOR_RE='(^|/)(node_modules|vendor|dist|build|out|\.next|target|__pycache__|\.
    read less than either axis alone demands):
 
    - `count_tier` = count ≤ 500 → 0 · count ≤ 5000 → 1 · else → 2
-   - `loc_tier`   = LOC ≤ 40000 → 0 · LOC ≤ 250000 → 1 · else → 2
+   - `loc_tier`   = LOC ≤ 25000 → 0 · LOC ≤ 250000 → 1 · else → 2
    - `complexity = max(count_tier, loc_tier)` → **0 = DEEP · 1 = SHALLOW · 2 = MINIMAL**
 
    So a 400-file / 200k-LOC repo (count_tier 0, loc_tier 1) → **SHALLOW**, while a
