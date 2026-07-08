@@ -19,6 +19,13 @@ Run every mechanical step with a **deterministic command** (regex, the entropy s
 
 **Always applies** — every repo can leak a secret. No whole-vertical N/A.
 
+**Prompt / skill / config files count as source here.** A hardcoded API key, token, or
+connection string in a `SKILL.md`, `*.prompt.md`, `.claude/`, `agents/`, `.cursorrules`,
+or a `config`/`.yaml` file is **as leaked as one in `db.ts`** — apply the same detection +
+severity. (For a prompt-native project the real credentials often live in these files, not
+in `.js`.) These files are pulled into MUST_SCAN by SKILL.md's 5th grep line and read at
+every depth; treat their contents as a secret-finding surface, not as prose to skip.
+
 Per-step "cannot inspect" wording:
 - Empty / unreadable repo (no readable source): emit ONE vertical-level note `"Secrets scan
   limited — no readable source files (<reason>)"`, status `pass`, zero findings. (Do NOT emit

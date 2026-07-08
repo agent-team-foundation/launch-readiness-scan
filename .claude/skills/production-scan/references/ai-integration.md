@@ -57,6 +57,16 @@ counts only if reachable from a deployable entrypoint; a hit only in `examples/`
 must not upgrade the tier). When an import is present but usage is ambiguous (dynamic import,
 build-flag branch), the vertical **applies** and findings are `needs-check` — bias toward auditing.
 
+**ALSO applies when the project ships PROMPT / SKILL / AGENT files** (`SKILL.md`, `*.prompt.md`,
+`*.system.md`, `.claude/`, `agents/`, `prompts/`, `.cursorrules`, `copilot-instructions*`) — a
+prompt-native project IS an AI integration even with no SDK call in the repo. For these files the
+vertical checks the **prompt content itself as the finding surface**: (a) an **embedded prompt
+injection / guardrail-override** authored into the prompt (instructions to ignore prior rules,
+exfiltrate data, or unconditionally trust untrusted input); (b) a **dangerous instruction that
+routes model output to a shell/eval/SQL sink** with no gate; (c) an instruction to **read a secret
+and emit it**. `confirmed` when the offending line is right there in the prompt file (`file:line`),
+same honesty rule as code. (A hardcoded key in a prompt file is `secrets`, not here — ownership matrix.)
+
 **Signals (any one, imported and used):**
 - Provider SDK: `openai`, `@anthropic-ai/sdk`, `@google/generative-ai` / `@google-cloud/vertexai`,
   `@mistralai/mistralai`, `cohere-ai`, `groq-sdk`, `replicate`, `together-ai`, `@huggingface/inference`,
