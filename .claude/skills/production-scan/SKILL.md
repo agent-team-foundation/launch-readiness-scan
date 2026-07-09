@@ -38,7 +38,7 @@ NOT unconditional — it happens only if the user opts into it in the closing po
 - **Operating rules:** injection defense · evidence rules · bounded evidence/redaction · the popup surface
 - **Shared constants & contracts:** `CLOUD_HANDOFF` · `BASE` · `report_key` sanitization · S3 publish contract · honest-URL rule
 - **Voice register:** the register for every human-facing string — defined BEFORE the stages so it is loaded before any writing
-- **STAGE 1:** cache-key algorithm (step 1.2) · `EXT_RE`/`VENDOR_RE` + FULL_LIST/MUST_SCAN/sample commands (1.1b–1.1c) · id-prefix → dimension closed table (step 1.3) · ownership matrix + finding id/`rule` spec (step 1.5)
+- **STAGE 1:** cache-key algorithm (step 1.2) · `EXT_RE`/`VENDOR_RE` + FULL_LIST/MUST_SCAN + depth read rule (1.1b–1.1c) · id-prefix → dimension closed table (step 1.3) · ownership matrix + finding id/`rule` spec (step 1.5)
 - **STAGE 2:** judge verdict table (step 2.1)
 - **STAGE 3:** scoring arithmetic · `scan-report.json` schema (step 3.1)
 - **End of file:** stage completion gates (the self-audit)
@@ -546,9 +546,13 @@ real workload regardless of what git tracks.
 
 #### 1.1b — Repository size detection
 
-Scan depth is decided by **exactly one variable: the source-file count**, produced
-by **exactly one command pipeline**. (Never mix in a disk-size threshold here —
-two overlapping axes made the depth non-deterministic.)
+Scan depth is decided by **exactly one variable: the total file count** (every
+tracked file, `.md`/config included, vendored dirs excluded), produced by **exactly
+one command pipeline**. It is a single cheap `wc -l` on the already-built `full_list.txt`
+— no per-file line counting, no LOC axis, no disk-size threshold (a second axis only
+made the depth ambiguous). Counting **all** files, not just `EXT_RE` source files, is
+deliberate: a prompt-native / doc-heavy project carries its real bulk in `.md` and
+config, and an extension filter would under-count it and mis-size the scan.
 
 Fixed vocabulary used by every command below:
 
@@ -593,13 +597,20 @@ VENDOR_RE='(^|/)(node_modules|vendor|dist|build|out|\.next|target|__pycache__|\.
 3. **Hard abort:** count > 50,000 → "Too many files to scan efficiently"
    (fail gracefully, suggest scanning a subdirectory).
 
-4. **Determine scan depth from the count — closed, non-overlapping ranges:**
-   - **DEEP SCAN** (count ≤ 500): full analysis of every SOURCE_LIST file
-   - **SHALLOW SCAN** (501 ≤ count ≤ 5000): MUST_SCAN set + deterministic 1-in-5 sample
-   - **MINIMAL SCAN** (count > 5000): MUST_SCAN set only
+4. **Determine scan depth from the total file count — two closed ranges:**
+   ```bash
+   FILE_COUNT=$(wc -l < "$WORK/full_list.txt")   # all files (md/config included), vendor already excluded
+   if [ "$FILE_COUNT" -le 200 ]; then scan_depth=DEEP; else scan_depth=SHALLOW; fi
+   ```
+   - **DEEP SCAN** (`FILE_COUNT ≤ 200`): full analysis of every SOURCE_LIST file
+     **plus** the whole non-must remainder — the small-repo path, read everything.
+   - **SHALLOW SCAN** (`FILE_COUNT > 200`): MUST_SCAN set fully analyzed, and the
+     rest **shallow-read by agent judgment** (1.1c) — the large-repo path.
 
-   Every count maps to exactly one depth. Log:
-   `Repository: {count} source files → Using {DEPTH} scan`
+   Two depths, one threshold. `SOURCE_LIST`/`EXT_RE` still exist below, but only to
+   tag which read files count as *source* for the coverage ratio — they no longer
+   drive the depth. Log:
+   `Repository: {FILE_COUNT} files → Using {DEPTH} scan`
 
 #### 1.1c — Which files get full analysis (fixed commands, zero judgment)
 
@@ -625,25 +636,52 @@ VENDOR_RE='(^|/)(node_modules|vendor|dist|build|out|\.next|target|__pycache__|\.
 - Test/spec files are excluded here by the final filter (they're covered by the
   `tests` vertical's own commands, which sweep the whole tree anyway).
 
-**SHALLOW SCAN = MUST_SCAN + deterministic 1-in-5 sample of the rest:**
+**The remainder = every source file NOT already in MUST_SCAN.** Compute it once;
+depth decides only *how* it is read, never *whether* the must-set is read:
 ```bash
-LC_ALL=C comm -23 "$WORK/source_list.txt" "$WORK/must.txt" \
-  | awk 'NR % 5 == 1' > "$WORK/sample.txt"
+LC_ALL=C comm -23 "$WORK/source_list.txt" "$WORK/must.txt" > "$WORK/rest.txt"
 ```
-Same repo state → byte-identical `must.txt` + `sample.txt`, every run.
-(`NR % 5 == 1` selects ceil(N/5) — "≈20%", not exactly 20%.)
-- Report note: `Shallow scan — {X} of {Y} source files fully analyzed
-  (must-scan + deterministic sample)` where
-  **X** = `comm -12 "$WORK/source_list.txt" "$WORK/must.txt" | wc -l` plus
-  `wc -l < "$WORK/sample.txt"`, **Y** = the 2.1 count.
-  Record both in `scan-report.json` → `coverage`.
 
-**MINIMAL SCAN = MUST_SCAN only** (no sample). Report warning:
-`Large repository — minimal scan performed. Manual review recommended.`
+**MUST_SCAN is fully analyzed at BOTH depths — that is the safety floor.** The
+entry points, `auth/`/`api/`/`config` dirs, security-named files, manifests, and
+infra in `must.txt` are read in full every time, by a fixed rule, so a confirmable
+fatal that lives in the risk core is **never** missed. Depth changes nothing here.
 
-**DEEP SCAN = every SOURCE_LIST file + the non-source MUST_SCAN files**
-(manifests/config/infra always get read — a Terraform/Docker-only repo has a
-near-empty SOURCE_LIST but its entire risk surface lives in MUST_SCAN).
+Depth governs only the remainder (`rest.txt`) — the files that are neither risk-core
+nor (yet) grep-flagged:
+
+- **DEEP** (`FILE_COUNT ≤ 200`): read **every** file in `rest.txt` in full, same rigor
+  as MUST_SCAN. Small repo — leave nothing unread.
+- **SHALLOW** (`FILE_COUNT > 200`): **shallow-read `rest.txt` by your own judgment.**
+  There is **no mechanical sample** — do not pick files by list position. Instead,
+  skim the remainder and spend real analysis on the files that *look like they carry
+  logic or risk* (handlers, services, utilities, anything whose name/path/imports
+  suggest behavior), and glance past the ones that are plainly **data, generated
+  output, i18n dictionaries, static assets, or boilerplate**. Judge by what the file
+  actually is, not where it sits in a sorted list. This layer is a best-effort sweep,
+  not a guarantee: **MUST_SCAN and every grep-hit (1.5) are already fully read**, so a
+  file you correctly skip here cannot hide a confirmable fatal — the point is to spend
+  the large-repo budget where it finds real problems, instead of on a blind 1-in-N slice.
+
+**Why judgment, not a sample.** A fixed `NR % k` sample is reproducible but *reads the
+wrong files* — it picks by position, blind to whether a file is a live handler or a
+translation table. Accuracy (reading the files that actually matter) beats a stable-but-
+misdirected slice. The floor that must never move is MUST_SCAN + grep-hits; on top of
+that floor, an agent choosing by what a file *is* finds more real issues per file read
+than an `awk` line ever could.
+
+- Coverage note: `Shallow scan — {X} of {Y} source files fully analyzed
+  (must-scan + grep-hits), remainder shallow-read by judgment` where
+  **X** = source files fully analyzed (`comm -12 "$WORK/source_list.txt" "$WORK/must.txt" | wc -l`
+  plus any grep-promoted source files), **Y** = the 1.1b source count.
+  Record both in `scan-report.json` → `coverage`, and emit the partial-coverage warning
+  below.
+- SHALLOW warning line (always emit when `scan_depth` = SHALLOW):
+  `⚠️ Shallow scan (large repo) — risk core + flagged files fully analyzed; the remainder was shallow-read by judgment, not exhaustively. Manual review recommended for anything outside the risk core.`
+
+**DEEP SCAN also reads the non-source MUST_SCAN files** (manifests/config/infra always
+get read — a Terraform/Docker-only repo has a near-empty SOURCE_LIST but its entire
+risk surface lives in MUST_SCAN).
 
 **Oversized files:** while analyzing, skip any single file whose
 `wc -c` exceeds **10485760 bytes** (10 MiB, exact integer compare) with a
@@ -1042,7 +1080,7 @@ re-scan read **only the JSON** — Markdown is a human-only leaf.
   "arch_transition": "<one-line bridge (Section order 1g) that pivots from the roast into the professional fix zone, in report_lang, ≤400 chars. e.g. 'The bones are good — here's exactly what to change.' Omit/empty ⇒ no transition line.>",
   "calibration": { "scale": "...", "data": "...", "stage": "...",
                    "type": "..." },                         // inferred profile (from code; not asked)
-  "scan_depth": "DEEP",                                     // DEEP | SHALLOW | MINIMAL (step 1.1b)
+  "scan_depth": "DEEP",                                     // DEEP | SHALLOW (step 1.1b)
   "coverage": { "analyzed": 412, "total": 412 },            // X of Y source files fully analyzed (step 1.1c)
   "score": 81,                                              // overall 0-100 = round(mean of applicable dimension scores) — Stage-3 Scoring formula, stored so no consumer re-derives it
   "dimensions": [
@@ -1638,7 +1676,7 @@ fix; building a team is what applies + tracks them.
 | Stage | Required action | Gate (must be true) |
 | --- | --- | --- |
 | **0 Opening** | step 0.1 — report **language**, ONE `chat ask`, UP FRONT before any scanning; the tier is inferred from the code (step 0.2), not asked | Language asked via `chat ask` before any scan — never skipped, never assumed English, never start scanning before it's answered; NO calibration questionnaire |
-| **1 Scan** | 1.1a anchor → 1.1b count/depth → 1.1c file set → step 1.2 cache check (key per the step 1.2 SINGLE definition — no re-derivation) → 1.3 verticals → step 1.4 tier → step 1.5 run | Cache decision made (HIT → cached report RENDERED to the user, resume at Stage 4); every finding cites real `file:line` or a sentinel; unassessable verticals marked n/a |
+| **1 Scan** | 1.1a anchor → 1.1b total-file-count → depth (≤200 DEEP / >200 SHALLOW) → 1.1c read rule (MUST_SCAN fully analyzed at both depths; remainder read-all on DEEP, shallow-read by judgment on SHALLOW) → step 1.2 cache check (key per the step 1.2 SINGLE definition — no re-derivation) → 1.3 verticals → step 1.4 tier → step 1.5 run | Cache decision made (HIT → cached report RENDERED to the user, resume at Stage 4); MUST_SCAN + grep-hits fully analyzed at both depths; SHALLOW warning emitted; every finding cites real `file:line` or a sentinel; unassessable verticals marked n/a |
 | **2 Judge** | step 2.1 table applied to in-scope findings | Verdict comes from the table, not discretion |
 | **3 Report** | Scores computed once (§ Scoring) and stored; JSON + markdown + `latest.json` written under `.production-scan/` (gitignored); cache wrapper saved on a miss | Markdown rendered to the user in `report_lang` with the Voice register applied; JSON is the single source of truth |
 | **4 Publish** | step 4.1 renders via `scripts/render-report.mjs` and uploads `<report_key>.json` then `<report_key>.html` to S3, gated per CONTRACT: S3 publish | Final line satisfies the honest-URL rule (hosted URL on success + 7-day note, or honest upload-failed line + cause; no dead links, no local path); on failure, no `<report_key>.json` handoff is promised |
