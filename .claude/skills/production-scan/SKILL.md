@@ -38,7 +38,7 @@ NOT unconditional — it happens only if the user opts into it in the closing po
 - **Operating rules:** injection defense · evidence rules · bounded evidence/redaction · the popup surface
 - **Shared constants & contracts:** `CLOUD_HANDOFF` · `BASE` · `report_key` sanitization · S3 publish contract · honest-URL rule
 - **Voice register:** the register for every human-facing string — defined BEFORE the stages so it is loaded before any writing
-- **STAGE 1:** cache-key algorithm (step 1.2) · `EXT_RE`/`VENDOR_RE` + FULL_LIST/MUST_SCAN + depth read rule (1.1b–1.1c) · id-prefix → dimension closed table (step 1.3) · ownership matrix + finding id/`rule` spec (step 1.5)
+- **STAGE 1:** cache-key algorithm (step 1.2) · `EXT_RE`/`VENDOR_RE` + FULL_LIST/MUST_SCAN + depth read rule (1.1b–1.1c) · finding → display-dimension assignment guidance (step 1.3) · ownership matrix + finding id/`rule` spec (step 1.5)
 - **STAGE 2:** judge verdict table (step 2.1)
 - **STAGE 3:** scoring arithmetic · `scan-report.json` schema (step 3.1)
 - **End of file:** stage completion gates (the self-audit)
@@ -795,45 +795,28 @@ never a cached one either.)
    N/A wording, so the report shows what was skipped and why.
 
 **IMPORTANT: Display consolidation for the report**
-The skill checks 11 verticals internally but consolidates them into **8 dimensions for display** to match the HTML template:
+The skill checks 11 verticals internally but consolidates them into **8 display dimensions**
+to match the HTML template. The 8 dimensions, in canonical order:
+**Secrets & Credentials · Authentication & Access · Input & Data Safety · Error Handling ·
+Tests & CI · Observability · Deploy Config · Performance.**
 
-**Internal verticals → Display dimensions mapping (CLOSED TABLE — every finding id
-maps to exactly ONE dimension; no "or", no "relevant dimension", no judgment):**
+**Assign each finding to the single most fitting display dimension, by what the finding
+actually is.** Most are obvious — the finding's `id` prefix names its own dimension
+(`secrets-*`→Secrets, `auth-*`→Auth, `performance-*`→Performance, etc.). A few cross-module
+findings are non-obvious; use the finding's substance, not its module:
+- rate-limiting and AI spend/usage-cap findings → **Authentication & Access**
+- a model/token call exposed to the client, or a mobile bundled/stored secret → **Secrets & Credentials**
+- prompt injection, unsafe rendering of model output, deep-link validation → **Input & Data Safety**
+- mobile cert-pinning → **Deploy Config**; mobile client-trusted identity/gates → **Authentication & Access**
 
-| Finding id prefix | Display dimension |
-| --- | --- |
-| `secrets-*` | Secrets & Credentials |
-| `auth-*` | Authentication & Access |
-| `input-data-safety-*` | Input & Data Safety |
-| `error-handling-*` | Error Handling |
-| `tests-*` | Tests & CI |
-| `observability-*` | Observability |
-| `deploy-config-*` | Deploy Config |
-| `performance-*` | Performance |
-| `rate-limiting-r1-`, `rate-limiting-r2-`, `rate-limiting-r3-`, `rate-limiting-r4-`, `rate-limiting-r5-`, `rate-limiting-r6-`, `rate-limiting-r7-`, `rate-limiting-r8-`, `rate-limiting-r9-`, `rate-limiting-r10-` | Authentication & Access |
-| `ai-integration-b1-`, `ai-integration-b2-` (model call from client) | Secrets & Credentials |
-| `ai-integration-c1-`, `ai-integration-c2-`, `ai-integration-c3-` (spend/usage caps) | Authentication & Access |
-| `ai-integration-d1-`, `ai-integration-d2-`, `ai-integration-d3-`, `ai-integration-e1-`, `ai-integration-e2-`, `ai-integration-e3-`, `ai-integration-f1-`, `ai-integration-f2-`, `ai-integration-f3-` (prompt injection, unsafe render, tool guard) | Input & Data Safety |
-| `mobile-m1a-`, `mobile-m1b-`, `mobile-m1c-`, `mobile-m1d-`, `mobile-m2-`, `mobile-m7-` (token storage, missing proxy, unanalyzable) | Secrets & Credentials |
-| `mobile-m4a-`, `mobile-m4b-`, `mobile-m4c-` (deep links) | Input & Data Safety |
-| `mobile-m5-` (cert pinning) | Deploy Config |
-| `mobile-m6a-`, `mobile-m6b-`, `mobile-m6c-` (client-trusted identity/gates) | Authentication & Access |
+**One hard rule: never silently drop a finding.** Every emitted finding lands in exactly
+one dimension. If a finding's home is genuinely unclear, put it in the closest dimension
+and note the ambiguity — a dropped finding vanishes from its subscore and the verdict, which
+breaks honesty. (Each finding lands in one dimension per run; that consistency is what the
+subscore arithmetic and re-scan diff rely on.)
 
-A finding's dimension is decided by its **id prefix via this table** at consolidation
-time — the same finding can never land in different dimensions on different runs.
-(`ai-integration-a*` raw-key and `mobile-m3` bundled-key rows are emitted via the
-`secrets` module per its ownership rules, so they arrive as `secrets-*` ids already.)
-
-**Matching rule (so the table is unambiguous):** match the **literal prefix including its trailing
-hyphen** — `rate-limiting-r1-` must NOT match `rate-limiting-r10-…` (it doesn't, because the `-`
-is part of the prefix). **No catch-all:** every emittable id is covered above. If an id's prefix
-matches **no** row (e.g. a module later grows a `rate-limiting-r11-` / `ai-integration-g1-` /
-`mobile-m8-` check without adding its row here), that is a **spec bug — fail loudly and fix the
-table; NEVER silently drop the finding** (a dropped finding vanishes from its subscore and the
-verdict, breaking determinism and honesty).
-
-The eleven verticals (read `references/<key>.md` for each that applies; each finding's
-**display dimension comes from its id prefix via the closed table above**):
+The eleven verticals (read `references/<key>.md` for each that applies; assign each finding's
+**display dimension by its substance per the guidance above**):
 
 | key | Applies (summary — defer to the module) |
 | --- | --- |
@@ -986,8 +969,8 @@ reads the stored numbers, never re-derives them.
 
 - **Per-dimension subscore (0–100) — SEVERE penalties, pure arithmetic.** Only
   `findings[]` rows subtract — prose notes, cross-references, and suppressed/deferred
-  mentions NEVER affect any score. Start at 100, subtract per finding row **mapped to
-  that dimension by the step 1.3 closed id-prefix table**: **fatal −60, serious −40,
+  mentions NEVER affect any score. Start at 100, subtract per finding row **assigned to
+  that dimension per the step 1.3 guidance**: **fatal −60, serious −40,
   minor −12**. No
   needs-check discount — an unverified serious still docks the full 40 (bias toward
   scaring the user into checking). Floor at 0, round to an integer. A vertical with no
@@ -1011,7 +994,7 @@ reads the stored numbers, never re-derives them.
 > Observability **88**, Performance **88** (one minor each: 100−12 — that is **2 serious + 6
 > minor findings in total**, i.e. `2 High · 6 Medium` on every card/tally surface);
 > Authentication & Access **48** and Deploy Config **48** (each has one serious + one minor:
-> 100−40−12). **The two serious findings map by the step 1.3 closed table:** the unthrottled
+> 100−40−12). **The two serious findings assign by substance (step 1.3):** the unthrottled
 > auth endpoint is a `rate-limiting-r1-*` finding → **Authentication & Access**; the missing
 > security headers are `deploy-config-*` → **Deploy Config**. (The Input & Data self-XSS is a
 > minor, so Input & Data Safety stays at 88 — do not put the rate-limit serious there.)
@@ -1119,8 +1102,8 @@ exact `key` order (also the radar axis order before worst-first sorting for tabl
 `tests-ci`, `observability`, `deploy-config`, `performance`.
 
 **Consolidation semantics (verticals → display dimension) — mechanical:**
-- A dimension's `findings` = every emitted finding row whose id prefix maps to it via the
-  step 1.3 closed table, regardless of which vertical produced it.
+- A dimension's `findings` = every emitted finding assigned to it per the step 1.3
+  guidance, regardless of which vertical produced it.
 - `status` = `n/a` **iff ALL verticals feeding that dimension are n/a** (`n_a_reason` =
   the feeding verticals' N/A wordings joined with ` · `); else `fail` if the dimension
   has ≥1 finding; else `pass`. A finding mapped into a dimension whose other feeders are
@@ -1175,14 +1158,22 @@ plain monospace text:
 
 - **No emoji, no markdown richness inside a container.** Emoji render two cells wide and
   shatter column alignment; markdown tables/links/bold don't render inside a fence at all.
-  So inside containers: **tables are hand-drawn ASCII** (`│ ┼ ─` rules, each cell padded to
-  its column's display width), and the emoji badges below are replaced by **ASCII marks** —
-  priority `HIGH` / `med` / `crit`, confidence `[x]` confirmed / `[?]` needs-check, and
-  dimension health as a **0–100 subscore** (`–` for n/a) — never a letter. Include a
-  one-line legend inside the container (`[x] confirmed  [?] needs-check`) so the marks are
-  self-explaining.
-- **CJK cells are padded by display width**, not character count — measure with
-  `east_asian_width` (W/F = 2 cells) so a Chinese/Japanese findings table still lines up.
+  So inside containers: **tables are hand-drawn ASCII** (`│ ┼ ─` rules), and the emoji
+  badges below are replaced by **ASCII marks** — priority `HIGH` / `med` / `crit`,
+  confidence `[x]` confirmed / `[?]` needs-check, and dimension health as a **0–100
+  subscore** (`–` for n/a) — never a letter. Include a one-line legend inside the container
+  (`[x] confirmed  [?] needs-check`) so the marks are self-explaining.
+- **Alignment — put the hard-to-measure column LAST, don't count widths cell by cell.**
+  The only columns whose width is unstable are free-text ones (a dimension name, a barb,
+  a CJK sentence — CJK glyphs are ~2 cells wide, so counting them per-character is slow and
+  error-prone). So **order every table with the fixed-width columns first** (score, bar,
+  `crit`/`HIGH`/`med`, `[x]`/`[?]` — all pure ASCII, trivially aligned) **and the one
+  free-text column last.** A last column needs no right-hand `│` and no padding, so its
+  width simply doesn't matter — mixed CJK/Latin text can't break an alignment that has
+  nothing after it. This keeps the columns that must line up perfectly aligned while
+  spending zero effort measuring the column that can't be. (If two free-text columns are
+  unavoidable, keep the wider/CJK one last and give the other a generous fixed width, then
+  truncate to it.)
 
 **The only things that live OUTSIDE a container (real markdown):**
 - **The fix-offer teaser** (per the Voice register) — a plain-prose blockquote, real markdown, **no
@@ -1288,12 +1279,10 @@ is its one-line plain-English meaning.
    any of those four is missing, the card is incomplete.
 
    **The card is sized for phone-share — do not widen it.** On the hosted report page the
-   card renders at **max-width 440px**; the **Save as PNG** button exports *exactly the
-   card element* at 2× pixel ratio (an ~880-wide portrait PNG — the intended share
-   format). Two consequences: (1) keep it a tight narrow vertical stack —
-   wider/landscape layouts break the export; (2) everything share-critical must live
-   **inside** the card container — content outside it (radar, breakdown, share buttons,
-   CTA) is not part of the exported PNG.
+   card renders at **max-width 440px** — a tight narrow vertical stack that reads well when
+   someone screenshots it on a phone. Keep everything share-critical **inside** the card
+   container; content outside it (radar, breakdown, CTA) is context, not part of the
+   screenshot unit.
 
    **The radar (8 axes for the 8 dimensions) is NOT inside the card.** It lives OUTSIDE, heading the
    `📊 SCORE BREAKDOWN` detail section below the card (Section-order item 3). The card
@@ -1357,17 +1346,18 @@ is its one-line plain-English meaning.
    ```
 
    **The detail table** — a **hand-drawn ASCII table inside the same container** as the
-   chart (or its own fenced container), columns **DIMENSION** (full name) · **SUBSCORE**
-   (the 0–100 number, `–` for n/a) · **BAR** (the 5-cell `▓`/`░` mini-bar) · **STATUS** (the
-   savage barb — a passing dimension gloats, a failing one stings). Draw it with `│ ┼ ─`
-   rules and pad every cell to its column's display width. Same worst-first sort as the
-   chart. No letters, no emoji, no markdown pipes.
+   chart (or its own fenced container). Order columns **fixed-width first, free-text last**
+   (per the alignment rule above): **SUBSCORE** (the 0–100 number, `–` for n/a) · **BAR**
+   (the 5-cell `▓`/`░` mini-bar) · **DIMENSION** (full name) · **STATUS** (the savage barb —
+   a passing dimension gloats, a failing one stings) — DIMENSION + STATUS are the free-text
+   tail, so no right-hand padding is needed there. Draw it with `│ ┼ ─` rules. Same
+   worst-first sort as the chart. No letters, no emoji, no markdown pipes.
 4. **The `FINDINGS BY PRIORITY` banner container** — a **hand-drawn ASCII table** sorted
-   crit → HIGH → med, columns **PRIO** (`crit`/`HIGH`/`med`) · **AREA** (full vertical
-   name) · **ISSUE** (the praise-then-stab barb; `rule` tightened to a phrase) · **CONF**
-   (`[x]`/`[?]`). Put the legend line `[x] confirmed  [?] needs-check` inside the
-   container. Pad every cell to its column's display width (CJK = 2 cells) so the `│`
-   rules line up.
+   crit → HIGH → med. Order columns **fixed-width first, free-text last**: **PRIO**
+   (`crit`/`HIGH`/`med`) · **CONF** (`[x]`/`[?]`) · **AREA** (full vertical name) ·
+   **ISSUE** (the praise-then-stab barb; `rule` tightened to a phrase) — AREA + ISSUE are
+   the free-text tail (ISSUE, often CJK, sits last so its width can't break alignment). Put
+   the legend line `[x] confirmed  [?] needs-check` inside the container.
 5. **`---` rule, then the `🔧 MUST-FIX BEFORE LAUNCH` banner** — for each fatal/serious
    finding, a **roast headline followed by a compact table** — NOT a big stacked card.
    The heading is the savage one-liner (priority badge + a roast title, e.g. `#### 🟠
