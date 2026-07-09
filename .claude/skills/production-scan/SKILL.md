@@ -270,6 +270,26 @@ file would be useless. So:
 - `📄 **Hosted report:** https://report.first-tree.ai/<report_key>.html` — expires in 7 days (both uploads succeeded)
 - `⚠️ **Report upload failed:** <one-line cause> — hosted link temporarily unavailable, re-run the scan to retry` (publish failed)
 
+**Finishing the scan means emitting one of those two lines — for a public repo, publishing
+is mandatory, not optional.** Ending the turn with only the in-chat findings summary and *no*
+final line is a **FAILED, incomplete run**, not a lighter kind of success. Two rules keep that
+failure unreachable by mistake:
+
+- **Never skip publish on a belief.** "There's no uploader / no renderer / no credentials, so
+  I'll stop" is not a valid outcome and is almost always wrong: the renderer
+  (`scripts/render-report.mjs`) **ships in this skill** and you located it at the step 1.1a
+  preflight; the S3 credentials come from the runtime env (see **CONTRACT: S3 publish**). If a
+  publish step *seems* impossible, re-resolve the skill dir and re-read the contract — do not
+  abandon publishing.
+- **Only a real non-zero exit earns the failure line.** Emit the `⚠️ Report upload failed` line
+  **only after** the renderer or an `aws s3 cp` command has actually run and returned non-zero,
+  and make `<one-line cause>` quote that real error (e.g. the actual `aws` stderr) — never a guess
+  or a hunch that it "wouldn't work".
+
+(The one legitimate no-publish path is the Stage 4.1 step-0 public-repo gate: if the repo can't be
+confirmed public, you fail closed — keep the report in-chat only and say so plainly. That is a
+stated outcome, not a silent skip.)
+
 ## Voice register (NORMATIVE: load this BEFORE writing any human-facing string)
 
 This register governs **every human-facing string** the scan emits — `verdict_quip`,
@@ -526,6 +546,30 @@ owner="${rest##*[:/]}"         # last segment after the final ':' or '/' = owner
 "Repository too large for automated scanning". This deliberately counts `.git`
 and dependencies: module greps sweep the on-disk tree, so total bytes bound the
 real workload regardless of what git tracks.
+
+**Preflight — LOCATE the publish toolchain now, before the heavy scan (while context is
+still short):** the renderer that Stage 3 runs and Stage 4 uploads ships *inside this
+skill*, but your cwd is the *scanned* repo, not the skill — so find the renderer on disk
+and derive its directory, rather than assuming a path:
+
+```bash
+# cwd here is the SCANNED repo, not this skill. Locate the renderer under the
+# launch-readiness-scan clone you made at kickoff ($HOME is a safe wide fallback), then
+# derive SKILL_DIR (= .../production-scan) from where it actually is:
+RENDERER="$(find "$HOME" -type f -path '*/production-scan/scripts/render-report.mjs' 2>/dev/null | head -1)"
+if [ -n "$RENDERER" ]; then
+  SKILL_DIR="$(cd "$(dirname "$RENDERER")/.." && pwd)"   # absolute path of this skill's dir
+  echo "renderer OK — SKILL_DIR=$SKILL_DIR"
+else
+  echo "WARN: renderer not found under \$HOME — still finish the scan and deliver the in-chat report; publishing may be unavailable, so end with the honest upload-failed line (do NOT abort before findings exist)."
+fi
+```
+
+Record the resolved absolute `SKILL_DIR` and **substitute it for `<skill-dir>`** in the
+Stage 3 (render) and Stage 4 (publish) commands (a later shell won't inherit the variable —
+use the resolved path). Because the renderer is now **located from the real filesystem**, a
+later conclusion that "there is no uploader/renderer, so I'll skip publishing" is a mistake,
+never a fact: re-run this search and proceed — don't abandon the publish.
 
 #### 1.1b — Repository size detection
 
