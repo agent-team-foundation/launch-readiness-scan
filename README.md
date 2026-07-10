@@ -1,12 +1,33 @@
 # launch-readiness-scan
 
-A pre-launch **production-readiness & security scanner** for vibe-coded projects. It tells you how
-far a project is from safe-to-launch — with `file:line` evidence, not vibes — and what to fix first.
+> **Roast My Repo** — the vibecode security scanner. A pre-launch **production-readiness & security
+> scan** for vibe-coded projects. It tells you how far a project is from safe-to-launch — with
+> `file:line` evidence, not vibes — and what to fix first.
+
+<p align="center">
+  <a href="https://first-tree.ai/production-scan">
+    <img src="docs/og-scan.png" alt="Roast My Repo — Get secured before the internet does. The vibecode security scanner. Free. Fable 5." width="820">
+  </a>
+</p>
+
+<p align="center">
+  <strong><a href="https://first-tree.ai/production-scan">▶ Run it — paste a public repo at first-tree.ai/production-scan</a></strong><br>
+  See your score in ~30 seconds. Free. No install.
+</p>
 
 This repo is the **skill behind the First Tree production-scan trial**. Users reach it from the
-[first-tree.ai](https://first-tree.ai) production-scan landing page: the First Tree trial agent
-clones this repo and runs the `production-scan` skill against the repo the user connected. It is
-not a self-install tool — there is no separate standalone product to set up.
+[first-tree.ai/production-scan](https://first-tree.ai/production-scan) landing page: paste a public
+GitHub repo, and the First Tree trial agent clones this repo and runs the `production-scan` skill
+against the code you connected. It is not a self-install tool — there is no separate standalone
+product to set up.
+
+## Try it
+
+**→ [first-tree.ai/production-scan](https://first-tree.ai/production-scan)**
+
+Paste a public GitHub repo URL, pick your report language, and you get a scored launch verdict —
+0–100 per dimension, blockers roasted, fixes copy-pasteable — in about 30 seconds. Free. Nothing to
+install. The scan runs online in a First Tree trial agent; this repo is what that agent runs.
 
 ## What it does
 
@@ -41,7 +62,7 @@ Scale. The report says the tier was inferred and lets you correct it in one line
 
 ## How it's used
 
-You don't install this yourself. From the [first-tree.ai](https://first-tree.ai) production-scan
+You don't install this yourself. From the [first-tree.ai/production-scan](https://first-tree.ai/production-scan)
 landing page you connect a repo; First Tree spins up a trial agent that clones this repo, runs the
 `production-scan` skill against your code, and posts the report back in the chat. The skill asks one
 thing — your report language — then infers the audit tier from the code, runs the applicable audits,
@@ -75,12 +96,20 @@ docs/
   ONBOARDING.md       # how the scan runs + reading the report
   DESIGN.md           # full design doc (rationale, decisions, adversarial-review fixes)
   REVIEWS.md          # the dual-review trail (Codex + Claude), how the skill was hardened
+  example-report.md   # a full sample report (English) — what a user gets back
+  example-report-zh.md # the same report in 中文
   verticals/          # per-vertical design docs
 ```
 
 Each finding maps to exactly **one** display dimension (no double-counting) — see the closed
 id-prefix → dimension table in [`SKILL.md`](.claude/skills/production-scan/SKILL.md) Step 2.4
 and the cross-module ownership matrix in Step 4.
+
+## What a report looks like
+
+See a full sample verdict — scores, roasted blockers, and copy-pasteable fixes — in
+[`docs/example-report.md`](docs/example-report.md) (English) or
+[`docs/example-report-zh.md`](docs/example-report-zh.md) (中文).
 
 ## Design & review
 
@@ -93,7 +122,8 @@ and the cross-module ownership matrix in Step 4.
 
 ## Status
 
-**Shipped.** All 11 vertical modules + the meta orchestrator are built and reviewed. The eight
+**Live.** The scanner is running behind [first-tree.ai/production-scan](https://first-tree.ai/production-scan).
+All 11 vertical modules + the meta orchestrator are built and reviewed. The eight
 original verticals were dual-reviewed (Codex + Claude, see [`docs/REVIEWS.md`](docs/REVIEWS.md));
 rate-limiting, ai-integration, and mobile were added later, and the whole skill was re-hardened
 across a further multi-round dual audit (2026-07).
