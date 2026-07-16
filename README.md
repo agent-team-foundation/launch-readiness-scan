@@ -1,33 +1,51 @@
 # launch-readiness-scan
 
-> **Roast My Repo** — the vibecode security scanner. A pre-launch **production-readiness & security
-> scan** for vibe-coded projects. It tells you how far a project is from safe-to-launch — with
+> **The vibe security scanner.** An open-source, pre-launch **production-readiness & security
+> audit** for vibe-coded projects. It tells you how far your project is from safe-to-launch — with
 > `file:line` evidence, not vibes — and what to fix first.
 
 <p align="center">
-  <a href="https://first-tree.ai/production-scan">
-    <img src="docs/og-scan.png" alt="Roast My Repo — Get secured before the internet does. The vibecode security scanner. Free. Fable 5." width="820">
+  <a href="https://first-tree.ai/production-scan?utm_source=github&utm_medium=readme&utm_campaign=launch-readiness-scan">
+    <img src="docs/og-scan.png" alt="vibe security scanner — get secured before the internet does. Free. Powered by GPT-5.6." width="820">
   </a>
 </p>
 
 <p align="center">
-  <strong><a href="https://first-tree.ai/production-scan">▶ Run it — paste a public repo at first-tree.ai/production-scan</a></strong><br>
-  See your score in ~30 seconds. Free. No install.
+  <strong>🔒 <a href="https://first-tree.ai/production-scan?utm_source=github&utm_medium=readme&utm_campaign=launch-readiness-scan">Scan your project with GPT‑5.6 — free this week</a></strong><br>
+  Paste a public GitHub repo, get a 0–100 security score in ~30 seconds. No install.
 </p>
 
-This repo is the **skill behind the First Tree production-scan trial**. Users reach it from the
-[first-tree.ai/production-scan](https://first-tree.ai/production-scan) landing page: paste a public
-GitHub repo, and the First Tree trial agent clones this repo and runs the `production-scan` skill
-against the code you connected. It is not a self-install tool — there is no separate standalone
-product to set up.
+<p align="center">
+  <sub>Free hosted scan powered by GPT‑5.6 · limited spots daily · this repo is the exact engine it runs</sub>
+</p>
 
-## Try it
+---
 
-**→ [first-tree.ai/production-scan](https://first-tree.ai/production-scan)**
+**What it checks** — the 8 places vibe-coded apps get owned at launch. It detects what your project
+actually is and audits only the ones that apply (a static site won't get grilled on auth):
 
-Paste a public GitHub repo URL, pick your report language, and you get a scored launch verdict —
-0–100 per dimension, blockers roasted, fixes copy-pasteable — in about 30 seconds. Free. Nothing to
-install. The scan runs online in a First Tree trial agent; this repo is what that agent runs.
+| # | Dimension | It looks for |
+| --- | --- | --- |
+| 1 | **Secrets & credentials** | Hardcoded keys, committed `.env`, tokens in git history |
+| 2 | **Auth & access** | Open databases, missing RLS, unauth endpoints, IDOR |
+| 3 | **Input & data safety** | SQLi, XSS, no validation, PII in plaintext logs |
+| 4 | **Error handling** | Unhandled async, stack traces leaked to users, crashes |
+| 5 | **Rate limiting** | Unthrottled auth / OTP / LLM endpoints — the #1 vibe-coded miss |
+| 6 | **Deploy & config** | Debug on in prod, wide-open CORS, missing security headers |
+| 7 | **Observability** | Error tracking, logging, a health check — knowing when it breaks |
+| 8 | **Tests & CI** | Whether anything actually verifies the critical paths |
+
+Every finding comes back with the exact **`file:line`**, a severity (`fatal / serious / minor`), and
+a **copy-pasteable fix**. See a full sample verdict in [`docs/example-report.md`](docs/example-report.md).
+
+## Run it (free, hosted)
+
+**→ [Scan your repo with GPT‑5.6](https://first-tree.ai/production-scan?utm_source=github&utm_medium=readme&utm_campaign=launch-readiness-scan)** — free this week.
+
+Paste a public GitHub repo URL, pick your report language, and you get the scored launch verdict —
+0–100 per dimension, blockers roasted, fixes copy-pasteable — in about 30 seconds. Nothing to
+install: the scan runs online in a First Tree agent powered by GPT‑5.6, and **this repo is the exact
+audit it runs** — so you can read every rule it applies before you trust it.
 
 ## What it does
 
@@ -60,18 +78,19 @@ The scanner infers the tier from the code (it doesn't ask): it defaults to Launc
 **highest** tier the detected signals imply — real payment handling or thousands of users push it to
 Scale. The report says the tier was inferred and lets you correct it in one line.
 
-## How it's used
+## How it works
 
-You don't install this yourself. From the [first-tree.ai/production-scan](https://first-tree.ai/production-scan)
-landing page you connect a repo; First Tree spins up a trial agent that clones this repo, runs the
-`production-scan` skill against your code, and posts the report back in the chat. The skill asks one
-thing — your report language — then infers the audit tier from the code, runs the applicable audits,
-and produces the scored verdict — then offers to file issues or hand the findings to a First Tree team to fix.
+The easiest path is the [free hosted scan](https://first-tree.ai/production-scan?utm_source=github&utm_medium=readme&utm_campaign=launch-readiness-scan):
+you connect a public repo, First Tree spins up an agent (powered by GPT‑5.6) that clones this repo,
+runs the `production-scan` skill against your code, and posts the report back in the chat. The skill
+asks one thing — your report language — then infers the audit tier from the code, runs the applicable
+audits, and produces the scored verdict — then offers to file a GitHub issue per blocker (opt-in) or
+hand the findings to a First Tree team to fix.
 
-The skill is authored in [Claude Code](https://claude.com/claude-code) skill format
-(`.claude/skills/production-scan/`); the trial runtime clones and follows it. Changes to the scan
-behavior live in `SKILL.md` and `references/` here — a push to the default branch is what every
-trial picks up next, so this repo stays the single source of truth for the scan.
+Under the hood it's a [Claude Code](https://claude.com/claude-code) skill
+(`.claude/skills/production-scan/`) — fully open. Everything the audit does lives in `SKILL.md` and
+`references/` here, so **you can read every rule before you trust the score**. This repo is the single
+source of truth: a push to the default branch is what every scan picks up next.
 
 ## Layout
 
@@ -122,8 +141,15 @@ See a full sample verdict — scores, roasted blockers, and copy-pasteable fixes
 
 ## Status
 
-**Live.** The scanner is running behind [first-tree.ai/production-scan](https://first-tree.ai/production-scan).
-All 11 vertical modules + the meta orchestrator are built and reviewed. The eight
+**Live.** All 11 vertical modules + the meta orchestrator are built and reviewed. The eight
 original verticals were dual-reviewed (Codex + Claude, see [`docs/REVIEWS.md`](docs/REVIEWS.md));
 rate-limiting, ai-integration, and mobile were added later, and the whole skill was re-hardened
 across a further multi-round dual audit (2026-07).
+
+---
+
+<p align="center">
+  <strong>🔒 <a href="https://first-tree.ai/production-scan?utm_source=github&utm_medium=readme&utm_campaign=launch-readiness-scan">Scan your project with GPT‑5.6 — free this week →</a></strong><br>
+  <sub>Paste a public repo · 0–100 score in ~30 seconds · every finding a real <code>file:line</code></sub><br>
+  <sub>If this saved your launch, a ⭐ helps other builders find it.</sub>
+</p>
