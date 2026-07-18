@@ -8,3 +8,9 @@
 *.swp
 .idea/
 .vscode/
+
+# Environment / secrets — never commit real credentials.
+# Keep an .env.example template committable for future use.
+.env
+.env.*
+!.env.example
